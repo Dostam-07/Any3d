@@ -1,0 +1,883 @@
+.bench {
+  overflow: hidden;
+  font-size: 14px;
+  --stroke: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.bench button,
+.bench
+  :is(
+    .project-head,
+    .chat-tabs,
+    .compose-info,
+    .write-box > div,
+    .user-request > div,
+    .assistant-reply > div,
+    .processing,
+    .revision > div,
+    .canvas-nav,
+    .canvas-bottom,
+    .tool-strip,
+    .history-search,
+    .history-entry,
+    .history-head,
+    .history-footer
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench button {
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 9px;
+  min-height: 34px;
+  padding: 0 9px;
+  font-weight: 500;
+  color: var(--muted);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.bench button:hover:not(:disabled),
+.bench button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+.bench button:disabled {
+  opacity: 0.47;
+  cursor: default;
+}
+.bench svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  stroke-width: 1.8;
+}
+.bench button.primary {
+  background: var(--action);
+  color: #17220e;
+  font-weight: 650;
+}
+.bench button.primary:hover:not(:disabled) {
+  background: #d2ff91;
+  color: #17220e;
+}
+.bench :is(input, textarea, select) {
+  outline: none;
+  color: inherit;
+  font-family: inherit;
+}
+.bench option {
+  background: var(--panel);
+  color: var(--ink);
+}
+.bench .project-head {
+  height: 68px;
+  flex: none;
+  padding: 0 22px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 10;
+}
+.project-head > button:first-child {
+  padding: 0;
+  color: var(--ink);
+}
+.project-head .wordmark svg {
+  width: 29px;
+  height: 33px;
+}
+.separator {
+  width: 1px;
+  height: 21px;
+  flex: none;
+  margin: 0 7px;
+  background: var(--stroke);
+}
+.project-head .project-name {
+  margin-right: auto;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--ink);
+  justify-content: flex-start;
+}
+.project-name span,
+.recent-link span,
+.history-entry b,
+.compose-info > button:first-of-type {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.project-name svg {
+  color: var(--muted);
+  width: 14px;
+}
+input.project-name {
+  background: var(--cell);
+  border-radius: 6px;
+  padding: 7px;
+}
+.bench .history-button {
+  color: var(--ink);
+  font-size: 13px;
+}
+.export-wrap {
+  position: relative;
+  margin-left: 6px;
+}
+.export-wrap .primary {
+  padding: 0 15px;
+  height: 37px;
+}
+.export-wrap .primary svg:last-child {
+  width: 14px;
+}
+.menu-pop {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  min-width: 220px;
+  padding: 7px;
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 15px;
+  box-shadow: 0 12px 35px #0004;
+  font-size: 13px;
+}
+.bench .menu-pop button {
+  justify-content: flex-start;
+  color: var(--ink);
+  width: 100%;
+  min-height: 37px;
+  font-size: 13px;
+  padding: 0 9px;
+  gap: 11px;
+}
+.menu-pop small,
+.assistant-reply time,
+.revision time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.project-body {
+  display: grid;
+  grid-template-columns: clamp(310px, 28vw, 408px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: 100%;
+}
+.dialogue {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.bench .chat-tabs {
+  padding: 0 20px;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.chat-tabs button {
+  min-height: 54px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 2px 2px 0;
+  font-size: 14px;
+}
+.bench .chat-tabs button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: transparent;
+}
+.chat-tabs button[aria-pressed='true'] svg,
+.assistant-reply > div:first-child > svg,
+.processing svg,
+.checkpoint button:first-child svg,
+.revision strong,
+.history-head svg:first-child {
+  color: var(--accent);
+}
+.chat-tabs small,
+.revision small {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--raised);
+  font-size: 11px;
+}
+.message-feed,
+.history-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+  padding: 20px;
+}
+.message-feed {
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+}
+.message-feed p {
+  white-space: pre-wrap;
+}
+.user-request {
+  margin: 0 0 22px auto;
+  width: fit-content;
+  max-width: 95%;
+}
+.user-request p {
+  background: var(--raised);
+  border-radius: 18px 18px 4px 18px;
+  padding: 12px 16px;
+  max-height: 13em;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.user-request > div {
+  justify-content: flex-end;
+  margin-top: 3px;
+}
+.bench :is(.user-request, .checkpoint, .compose-info, .revision) button {
+  font-size: 12px;
+  padding: 0 5px;
+  min-height: 27px;
+  gap: 5px;
+}
+.bench :is(.user-request, .checkpoint, .compose-info, .revision) svg {
+  width: 14px;
+  height: 14px;
+}
+.assistant-reply {
+  margin-bottom: 25px;
+}
+.assistant-reply > p {
+  margin: 8px 0 12px;
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+.assistant-reply time {
+  margin: 0 0 0 4px;
+}
+.bench .checkpoint {
+  border: 1px solid var(--stroke);
+  border-radius: 11px;
+  padding: 7px;
+  background: var(--cell);
+}
+.bench .checkpoint button:first-child {
+  font-weight: 600;
+  color: var(--ink);
+  margin-right: auto;
+  gap: 8px;
+}
+.bench .checkpoint button:first-child svg:first-child {
+  width: 18px;
+  height: 18px;
+}
+.bench .compare {
+  background: var(--cell);
+  width: 100%;
+  margin-bottom: 14px;
+}
+.revision {
+  padding: 14px;
+  background: var(--cell);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.revision[data-current='true'] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.revision strong {
+  margin-left: auto;
+  font-size: 12px;
+}
+.revision p {
+  margin: 9px 0;
+}
+.revision time {
+  margin-right: auto;
+  margin-left: 0;
+}
+.intro {
+  color: var(--muted);
+  padding: 20px 0;
+}
+.intro b {
+  display: block;
+  margin: 10px 0;
+  color: var(--ink);
+  font-size: 17px;
+}
+.chat-compose {
+  flex: none;
+  padding: 10px 17px 12px;
+}
+.write-box {
+  background: var(--cell);
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  padding: 12px;
+}
+.write-box:focus-within {
+  border-color: var(--accent);
+}
+.write-box textarea {
+  width: 100%;
+  display: block;
+  resize: none;
+  min-height: 56px;
+  max-height: min(140px, 19dvh);
+  font-size: 14px;
+  line-height: 1.5;
+  background: transparent;
+  padding: 0 3px;
+  scrollbar-width: thin;
+}
+.write-box textarea::placeholder {
+  color: var(--muted);
+}
+.bench .write-box > div {
+  gap: 3px;
+  margin-top: 6px;
+}
+.bench .write-box button {
+  padding: 0 7px;
+  font-size: 12px;
+}
+.bench .write-box .primary {
+  margin-left: auto;
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+}
+.bench .compose-info {
+  gap: 5px;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 12px;
+}
+.compose-info select {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.compose-info button:last-child {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.artboard {
+  position: relative;
+  min-height: 0;
+  background: var(--stage);
+  overflow: hidden;
+  isolation: isolate;
+}
+.artboard[data-model='true'] {
+  background: #292b31;
+}
+.artboard[data-space='true'] {
+  background: #10182e;
+}
+.artboard.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+.live-frame {
+  position: absolute;
+  inset: 0;
+}
+.artboard[data-model='true'] .live-frame {
+  inset: 57px 2% 67px;
+}
+.empty-frame {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  color: var(--muted);
+  height: 100%;
+  text-align: center;
+}
+.empty-frame svg {
+  width: 34px;
+  height: 34px;
+}
+.canvas-nav,
+.canvas-bottom {
+  position: absolute;
+  z-index: 3;
+}
+.canvas-nav {
+  inset: 18px 20px auto;
+  pointer-events: none;
+}
+.canvas-nav > div {
+  pointer-events: auto;
+}
+.bench .tool-strip {
+  gap: 2px;
+  padding: 4px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--stroke);
+  box-shadow: 0 3px 10px #0001;
+  font-size: 13px;
+}
+.tool-strip button {
+  min-height: 31px;
+  padding: 0 11px;
+  gap: 6px;
+}
+.tool-strip button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+.tool-strip.engines {
+  margin-left: auto;
+}
+.canvas-bottom {
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.canvas-bottom .tool-strip {
+  padding: 5px;
+  box-shadow: 0 6px 18px #0002;
+}
+.canvas-bottom button {
+  min-height: 35px;
+  color: var(--ink);
+}
+.scene-options {
+  top: auto;
+  bottom: calc(100% + 9px);
+  right: 50%;
+  transform: translateX(50%);
+  width: 253px;
+  max-height: calc(100dvh - 210px);
+  overflow: auto;
+  padding: 12px;
+}
+.scene-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.scene-options select {
+  border-radius: 7px;
+  background: var(--cell);
+  padding: 6px;
+  width: 118px;
+  text-transform: capitalize;
+}
+.project-code {
+  position: absolute;
+  inset: 72px 12px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.workbench .recent-link {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+  margin-top: 12px;
+  white-space: nowrap;
+}
+.recent-link span {
+  max-width: 60%;
+}
+.history-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(410px, 94vw);
+  z-index: 65;
+  box-shadow: 0 0 50px #0005;
+  border-right: 1px solid var(--line);
+}
+.history-head,
+.history-footer {
+  padding: 17px 20px;
+  flex: none;
+}
+.history-head h2 {
+  font-size: 19px;
+  font-weight: 620;
+  margin-right: auto;
+}
+.history-search {
+  border-radius: 10px;
+  background: var(--cell);
+  margin: 0 19px;
+  padding: 12px;
+  color: var(--muted);
+}
+.history-search input {
+  width: 100%;
+  background: transparent;
+}
+.bench .history-entry {
+  margin-bottom: 6px;
+  border-radius: 11px;
+  padding: 4px;
+  gap: 0;
+}
+.history-entry:hover,
+.history-entry.selected {
+  background: var(--cell);
+}
+.history-entry.selected b {
+  color: var(--accent);
+}
+.history-entry button:first-child {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: left;
+  padding: 9px;
+}
+.history-entry span {
+  min-width: 0;
+}
+.history-entry b,
+.history-entry small {
+  display: block;
+}
+.history-entry b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.history-entry small {
+  font-size: 12px;
+  margin-top: 5px;
+}
+.history-footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  justify-content: space-between;
+}
+.history-footer button {
+  font-size: 13px;
+}
+@media (max-width: 1050px) {
+  .project-body {
+    grid-template-columns: clamp(275px, 35vw, 335px) minmax(0, 1fr);
+  }
+  .bench .project-head {
+    padding: 0 14px;
+    gap: 2px;
+    height: 58px;
+  }
+  .bench .project-head .optional,
+  .tool-strip button span {
+    display: none;
+  }
+  .canvas-nav {
+    inset: 10px 10px auto;
+  }
+  .canvas-bottom {
+    bottom: 12px;
+  }
+  .bench .tool-strip button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .message-feed {
+    padding: 14px;
+    font-size: 13px;
+  }
+  .chat-compose {
+    padding: 7px 10px;
+  }
+  .bench .chat-tabs {
+    padding: 0 14px;
+  }
+  .chat-tabs button {
+    min-height: 44px;
+  }
+  .artboard[data-model='true'] .live-frame {
+    inset: 44px 2% 54px;
+  }
+}
+@media (max-width: 599px), (max-width: 700px) and (min-height: 630px) {
+  .project-body {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(0, 1.2fr) minmax(min(260px, 44dvh), 1fr);
+  }
+  .dialogue {
+    grid-row: 2;
+    border-right: none;
+    border-top: 1px solid var(--line);
+  }
+  .bench .project-head {
+    height: 51px;
+    padding: 0 8px;
+  }
+  .project-head .wordmark {
+    font-size: 0;
+    gap: 0;
+  }
+  .project-head .wordmark svg {
+    width: 24px;
+  }
+  .project-head .separator,
+  .project-name svg,
+  .export-wrap button.primary span,
+  .export-wrap button.primary svg:last-child,
+  .project-head > button[title='New project'] {
+    display: none;
+  }
+  .bench .project-head > button,
+  .export-wrap button.primary {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .export-wrap {
+    margin: 0;
+  }
+  .chat-tabs button {
+    min-height: 37px;
+    font-size: 13px;
+  }
+  .chat-compose {
+    padding: 2px 9px;
+  }
+  .write-box {
+    padding: 6px 9px;
+    border-radius: 15px;
+  }
+  .write-box textarea {
+    min-height: 26px;
+    max-height: 60px;
+  }
+  .bench .write-box > div,
+  .bench .compose-info {
+    margin-top: 0;
+  }
+  .canvas-nav {
+    inset: 6px 6px auto;
+  }
+  .canvas-bottom {
+    bottom: 6px;
+  }
+  .bench .tool-strip {
+    padding: 3px;
+  }
+  .scene-options {
+    max-height: 33dvh;
+  }
+  .bench .message-feed {
+    padding: 9px 12px;
+  }
+  .assistant-reply,
+  .user-request {
+    margin-bottom: 11px;
+  }
+  .assistant-reply > p {
+    margin: 4px 0;
+  }
+}
+@media (max-height: 550px) and (min-width: 600px) {
+  .write-box textarea {
+    min-height: 24px;
+    max-height: 48px;
+  }
+  .chat-compose,
+  .write-box {
+    padding: 4px 8px;
+  }
+  .bench .project-head {
+    height: 47px;
+  }
+  .chat-tabs button {
+    min-height: 37px;
+  }
+}
+
+.scene-warning {
+  position: absolute;
+  z-index: 2;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 470px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffe4af;
+  background: #453723ed;
+  border: 1px solid #967341;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+@media (min-width: 600px) and (max-width: 700px) and (max-height: 629px) {
+  .project-body {
+    grid-template-columns: 245px minmax(0, 1fr);
+  }
+  .bench .project-head {
+    padding: 0 10px;
+  }
+  .project-head .wordmark {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .project-head .wordmark svg {
+    width: 21px;
+  }
+  .project-head .project-name {
+    font-size: 13px;
+  }
+  .project-head button {
+    padding: 0 6px;
+  }
+  .project-head .separator,
+  .project-name svg {
+    display: none;
+  }
+  .bench .message-feed {
+    padding: 12px;
+  }
+  .user-request,
+  .assistant-reply {
+    margin-bottom: 12px;
+  }
+  .bench .chat-compose {
+    padding: 6px;
+  }
+  .bench .compose-info {
+    gap: 2px;
+  }
+  .bench .compose-info > svg {
+    display: none;
+  }
+  .bench .tool-strip button {
+    padding: 0 7px;
+  }
+  .bench .canvas-nav {
+    gap: 5px;
+  }
+}
+.bench .empty-frame button {
+  background: var(--panel);
+  color: var(--ink);
+  padding: 5px 12px;
+}
+.bench .empty-frame button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.checkpoint button,
+.revision button {
+  white-space: nowrap;
+}
+@media (min-width: 600px) and (max-width: 759px) {
+  .bench .checkpoint {
+    gap: 3px;
+    padding: 5px;
+  }
+  .bench .checkpoint button:first-child {
+    gap: 4px;
+  }
+  .bench .checkpoint button {
+    padding: 0 4px;
+  }
+}
+
+.bench .canvas-bottom button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.bench .camera-options {
+  width: min(280px, 92vw);
+  padding: 12px 14px;
+  max-height: calc(100dvh - 145px);
+  overflow: auto;
+}
+.camera-head,
+.angle-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bench .camera-head button {
+  width: auto;
+  padding: 0 4px;
+  min-height: 26px;
+}
+.angle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 10px 0;
+}
+.bench .angle-grid button,
+.bench .spin-toggle {
+  font-size: 12px;
+  min-height: 31px;
+  background: var(--cell);
+  justify-content: center;
+}
+.bench .spin-toggle {
+  margin-top: 10px;
+}
+.camera-options label {
+  gap: 8px;
+  font-size: 12px;
+}
+.camera-options input {
+  accent-color: var(--accent);
+  min-width: 0;
+  cursor: pointer;
+  width: 59%;
+  height: 23px;
+}
+.camera-options output {
+  min-width: 34px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 780px) {
+  .bench .canvas-bottom .tool-strip {
+    gap: 0;
+  }
+  .bench .canvas-bottom .tool-strip button {
+    padding: 0 7px;
+    min-width: 30px;
+  }
+  .canvas-bottom .separator {
+    margin: 0 3px;
+  }
+}
+@media (max-width: 599px), (max-width: 700px) and (min-height: 630px) {
+  .bench .camera-options {
+    max-height: calc(54dvh - 118px);
+  }
+  .bench .artboard.expanded .camera-options {
+    max-height: calc(100dvh - 118px);
+  }
+}
+
+.artboard {
+  container-type: inline-size;
+}
+@container (min-width: 1000px) {
+  .bench .camera-options {
+    right: auto;
+    width: 250px;
+    left: calc(50% + 50cqw - 265px);
+    transform: none;
+    bottom: 0;
+  }
+}

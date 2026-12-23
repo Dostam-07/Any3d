@@ -406,16 +406,22 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setPixelRatio(1); renderer.setClearColor('#ffffff'); renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#10131c');
-  const content = new THREE.Group(); scene.add(content);
+  const content = new THREE.Group(), turntable = new THREE.Group();
+  scene.add(turntable);
+  turntable.add(content);
+  let rotation = 0;
   const hemisphere = new THREE.HemisphereLight('#f5f4df', '#8b9476', 2.2);
   scene.add(hemisphere);
   const sun = new THREE.DirectionalLight('#fff1d5', 3); sun.position.set(-7, 13, 8); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0005; sun.shadow.normalBias = .045;
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: .1, far: 45 }); scene.add(sun);
+  if(def.modelView){
+    const rim=new THREE.DirectionalLight('#d6e9ff',2.1);rim.position.set(4,4,-5);scene.add(rim);
+  }
   const W = toolkit(content), parts = def.build(W); W.batch();
   const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, .1, 100);
   // Camera orbit state (degrees + distance) for drag-to-rotate / scroll-to-zoom.
-  let camAz = 38, camEl = 34, camDist = 42;
+  let camAz = def.modelView ? 24 : 38, camEl = def.courtView ? 31 : def.modelView ? 15 : 34, camDist = 42;
   const camBase = { az: camAz, el: camEl, dist: camDist };
   function applyCam() {
     const r = camEl * Math.PI / 180, a = camAz * Math.PI / 180;
@@ -425,6 +431,8 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
       camDist * Math.cos(r) * Math.cos(a)
     );
     camera.lookAt(0, 0, 0);
+    camera.zoom = camBase.dist / camDist;
+    camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
   applyCam();
@@ -435,10 +443,27 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
   // can never clip.
   const declared = def.bounds ? new THREE.Box3(new THREE.Vector3(...def.bounds[0]), new THREE.Vector3(...def.bounds[1])) : null;
   const bounds = declared ? declared.union(new THREE.Box3().setFromObject(content)) : new THREE.Box3().setFromObject(content);
+  const pivot = bounds.getCenter(new THREE.Vector3());
+  const radius = Math.hypot(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
+  let centerX,centerY,minX,maxX,minY,maxY;
+  function fitView() {
+  if (rotation) {
+    // Fit a full revolution once so a long scene stays in frame at every angle.
+    const center = pivot.clone().applyMatrix4(camera.matrixWorldInverse);
+    const tilt = camEl * Math.PI / 180;
+    const halfHeight = radius * Math.abs(Math.sin(tilt)) + (bounds.max.y - bounds.min.y) * Math.cos(tilt) / 2;
+    centerX = center.x; centerY = center.y;
+    minX = centerX - radius; maxX = centerX + radius;
+    minY = centerY - halfHeight; maxY = centerY + halfHeight;
+    return;
+  }
   const corners = []; for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) corners.push(new THREE.Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse));
-  const minX = Math.min(...corners.map(v => v.x)), maxX = Math.max(...corners.map(v => v.x));
-  const minY = Math.min(...corners.map(v => v.y)), maxY = Math.max(...corners.map(v => v.y));
-  const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+  minX = Math.min(...corners.map(v => v.x)); maxX = Math.max(...corners.map(v => v.x));
+  minY = Math.min(...corners.map(v => v.y)); maxY = Math.max(...corners.map(v => v.y));
+  centerX = (minX + maxX) / 2;
+  centerY = (minY + maxY) / 2;
+  }
+  fitView();
   const target = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const post = new THREE.Scene(), postCamera = new THREE.Camera();
@@ -451,6 +476,14 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
     const profile = worldLook(value.timeOfDay);
     hemisphere.color.set(profile.sky); hemisphere.groundColor.set(profile.ground); hemisphere.intensity = profile.hemi;
     sun.color.set(profile.sun); sun.intensity = profile.sunPower; sun.position.set(...profile.sunPosition);
+    if(def.modelView) {
+      // A neutral studio at noon preserves the authored material colours.
+      if(Math.abs((value.timeOfDay ?? 1/3)-1/3)<.01){
+        hemisphere.color.set('#e9efff');hemisphere.groundColor.set('#9997b3');hemisphere.intensity=1.45;
+        sun.color.set('#fff3df');sun.intensity=2.1;sun.position.set(-5,8,6);
+      }
+      profile.background=def.spaceView?'#10182e':'#292b31';
+    }
     scene.background.set(profile.background); renderer.setClearColor(profile.background);
   }
   // Paint the default look immediately: a world must not sit on the dark
@@ -458,7 +491,18 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
   applyLook();
   function render(t) {
     if (disposed || contextLost) return;
+    // Solve world-space contacts in authored coordinates before rotating the
+    // whole assembly. This keeps IK and instanced meshes in the same frame.
+    if (turntable.rotation.y) {
+      turntable.position.set(0,0,0);
+      turntable.rotation.y=0;
+      turntable.updateMatrixWorld(true);
+    }
     time = t; def.tick({ t, parts, W }); W.updateBatches();
+    if (rotation) {
+      turntable.rotation.y=rotation;
+      turntable.position.copy(pivot).applyQuaternion(turntable.quaternion).negate().add(pivot);
+    }
     renderer.info.reset(); renderer.info.autoReset = false;
     renderer.setRenderTarget(target); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(post, postCamera);
@@ -467,6 +511,13 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
   function resize() {
     if (disposed) return;
     const rect = el.getBoundingClientRect(); width = Math.max(1, Math.round(rect.width)); height = Math.max(1, Math.round(rect.height));
+    frameCamera();
+    const scale = finish === 'pixel' ? 1 / (width < 600 ? 2 : 3) : Math.min(devicePixelRatio || 1, 1.5);
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    renderer.setSize(w, h, false); target.setSize(w, h); postMaterial.uniforms.resolution.value.set(w,h);
+    canvas.style.imageRendering = finish === 'pixel' ? 'pixelated' : 'auto'; render(time);
+  }
+  function frameCamera() {
     const aspect = width / height;
     // Adapt frustum framing to the web presentation format:
     // 'hero': nearly edge-to-edge banner framing (1.08x), just enough air that tall props
@@ -476,10 +527,6 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
     const spanY = Math.max(maxY - minY, (maxX - minX) / aspect) * sizeMultiplier;
     camera.left = centerX - spanY * aspect / 2; camera.right = centerX + spanY * aspect / 2;
     camera.top = centerY + spanY / 2; camera.bottom = centerY - spanY / 2; camera.updateProjectionMatrix();
-    const scale = finish === 'pixel' ? 1 / (width < 600 ? 2 : 3) : Math.min(devicePixelRatio || 1, 1.5);
-    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
-    renderer.setSize(w, h, false); target.setSize(w, h); postMaterial.uniforms.resolution.value.set(w,h);
-    canvas.style.imageRendering = finish === 'pixel' ? 'pixelated' : 'auto'; render(time);
   }
   function canRun() { return !disposed && !paused && !media.matches && visible && !document.hidden && !contextLost; }
   function synchronize() {
@@ -502,7 +549,8 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
 
   /* ---------- pointer orbit + scroll zoom ---------- */
   let isDragging = false, lastPx = 0, lastPy = 0;
-  const onPointerDown = (e) => { if (e.button !== 0) return; isDragging = true; lastPx = e.clientX; lastPy = e.clientY; canvas.style.cursor = 'grabbing'; };
+  canvas.style.touchAction='none';
+  const onPointerDown = (e) => { if (e.button !== 0) return; canvas.setPointerCapture?.(e.pointerId); isDragging = true; lastPx = e.clientX; lastPy = e.clientY; canvas.style.cursor = 'grabbing'; };
   const onPointerUp = () => { isDragging = false; canvas.style.cursor = ''; };
   const onPointerMove = (e) => {
     if (!isDragging) return;
@@ -511,17 +559,20 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
     camAz = (camAz + dx * 0.4) % 360;
     camEl = Math.max(-85, Math.min(85, camEl - dy * 0.4));
     applyCam();
+    fitView();
+    frameCamera();
     render(time);
   };
   const onWheel = (e) => {
     e.preventDefault();
-    camDist = Math.max(8, Math.min(120, camDist - e.deltaY * 0.15));
+    camDist = Math.max(8, Math.min(120, camDist * Math.exp(Math.max(-.4,Math.min(.4,e.deltaY*.001)))));
     applyCam();
     render(time);
   };
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointerleave', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -535,6 +586,16 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
     setPaused(value) { paused = Boolean(value); synchronize(); },
     setSpeed(value) { if (!Number.isFinite(value) || value < .25 || value > 3) throw new Error('Speed must be between 0.25 and 3.'); anchor = time; epoch = performance.now(); speed = value; },
     seek(value) { if (!Number.isFinite(value)) throw new Error('Time must be finite.'); render(phase(value, def.duration) * def.duration); anchor = time; epoch = performance.now(); },
+    setRotation(degrees) {
+      if (!Number.isFinite(degrees)) return;
+      const wasRotated = Boolean(rotation);
+      rotation=degrees*Math.PI/180;
+      if (wasRotated !== Boolean(rotation)) {
+        fitView();
+        frameCamera();
+      }
+      if (!looping) render(time);
+    },
     setCamera(cam) {
       if (!cam || typeof cam !== 'object') return;
       if (cam.reset) { camAz = camBase.az; camEl = camBase.el; camDist = camBase.dist; }
@@ -542,18 +603,19 @@ export function mountWorld(def, { el, finish = 'miniature', size = 'card', pause
       if (typeof cam.el === 'number' && Number.isFinite(cam.el)) camEl = Math.max(-85, Math.min(85, cam.el));
       if (typeof cam.dist === 'number' && Number.isFinite(cam.dist)) camDist = Math.max(8, Math.min(120, cam.dist));
       applyCam();
-      resize();
+      fitView();
+      frameCamera();
       render(time);
     },
     contacts() { return def.contacts ? def.contacts({ t: time, parts, W }) : []; },
-    stats() { return { time, duration: def.duration, finish, speed, paused, reduced: media.matches, running: looping, frames, draws, triangles, width, height, buffer: [canvas.width, canvas.height], geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, camera: { az: camAz, el: camEl, dist: camDist } }; },
+    stats() { return { time, duration: def.duration, finish, speed, paused, reduced: media.matches, running: looping, frames, draws, triangles, width, height, buffer: [canvas.width, canvas.height], geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, rotation: rotation * 180/Math.PI, camera: { az: camAz, el: camEl, dist: camDist } }; },
     snapshot() { const a = []; content.updateMatrixWorld(true); content.traverse(o => { if (o.isMesh || o.isGroup) a.push(...o.matrixWorld.elements); }); return a; },
     dispose() {
       if (disposed) return; disposed = true; looping = false; renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect();
       document.removeEventListener('visibilitychange', visibility); media.removeEventListener('change', reduced);
       canvas.removeEventListener('webglcontextlost', lose); canvas.removeEventListener('webglcontextrestored', restore);
       canvas.removeEventListener('pointerdown', onPointerDown); canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointerleave', onPointerUp); canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerUp); canvas.removeEventListener('pointercancel', onPointerUp); canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('wheel', onWheel);
       W.dispose(); sun.shadow.dispose(); target.dispose(); quadGeo.dispose(); postMaterial.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); el.dataset.state = 'disposed';
     }

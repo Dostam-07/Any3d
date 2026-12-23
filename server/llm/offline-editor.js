@@ -1,3 +1,4 @@
+import {editParts} from '../engine/edit-parts.js';
 /**
  * Offline scene editor — deterministic, no model required.
  *
@@ -412,6 +413,8 @@ function rephraseSuggestions(lower) {
 }
 
 export function editWorldsOffline(currentCode, instruction) {
+  const edit=editParts(currentCode,instruction);
+  if(edit)return edit;
   const lower = String(instruction || '').toLowerCase().trim();
   let code = currentCode;
   const changes = [];

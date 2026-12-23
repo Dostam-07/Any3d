@@ -18,6 +18,9 @@
 export function unwrapCorePrompt(rawPrompt) {
   if (!rawPrompt || typeof rawPrompt !== 'string') return '';
   let trimmed = rawPrompt.trim();
+  // Older enhanced prompts include commas inside the actual user request.
+  const enhanced = /^A detailed modular isometric scene depicting (.+?), (?:with layered structural elements|with detailed [^,]+), featuring .+ in tick\(\)\.?$/is.exec(trimmed);
+  if (enhanced) return enhanced[1].trim();
 
   // Pattern 0: Strip meta prompt scaffolding (e.g. "Enhance this 3D scene prompt for the WORLDS engine: \"...\"")
   const metaWrapper = /^(?:Enhance|Generate|Create|Optimize)\s+(?:this\s+)?3D\s+scene\s+prompt\s+for\s+(?:the\s+)?[A-Za-z0-9_-]+\s+engine:\s*["'`]?/i;

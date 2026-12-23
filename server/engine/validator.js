@@ -1,3 +1,6 @@
+import {readAssembly,quickModel,movingModel} from './parts.js';
+import {checkParts} from './grounding.js';
+import {unwrapCorePrompt} from './semantics.js';
 import { validatePromptFidelity } from './fidelityValidator.js';
 
 /**
@@ -78,7 +81,7 @@ export function validateSVG(code) {
   // 6. Distinct Colors Budget
   const hexMatches = strip.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
   const uniqueHex = new Set(hexMatches.map(h => h.toLowerCase()));
-  addCheck(6, 'colours', uniqueHex.size <= COLOURS[s], `${uniqueHex.size} hex colors in code (limit: ${COLOURS[s]} for ${s})`);
+  addCheck(6, 'colours', uniqueHex.size <= (name?.startsWith('model-') ? 64 : COLOURS[s]), `${uniqueHex.size} hex colors in code (limit: ${COLOURS[s]} for ${s})`);
 
   // 7. Base Presence
   const hasBase = /\bD\.slab\s*\(/.test(strip);
@@ -92,13 +95,14 @@ export function validateSVG(code) {
 
   // 9. Complexity & Detail Density (Anti-Blob)
   const geomCount = (strip.match(/\bD\.(box|cyl|cone|ball|dome|wedge|wheel|torus|slab|props\.\w+)\s*\(/g) || []).length;
-  const isComplexEnough = s === 'mini' ? geomCount >= 4 : geomCount >= 6;
+  const isComponent = name?.startsWith('model-') && /\bpart = D\./.test(strip);
+  const isComplexEnough = isComponent ? geomCount>=2 : s === 'mini' ? geomCount >= 4 : geomCount >= 6;
   addCheck(9, 'complexity', isComplexEnough, isComplexEnough ? '' : `Low geometric density (${geomCount} parts). Compose scenes with slender structural members, trims, windows, and props instead of crude blocks.`);
 
   // 10. Palette Color Diversity
   const palMatches = strip.match(/\bpal\.([a-zA-Z]+)\b/g) || [];
   const uniquePals = new Set(palMatches.map(p => p.slice(4)));
-  const hasColorVariety = uniquePals.size >= 3;
+  const hasColorVariety = isComponent ? uniqueHex.size>0 : uniquePals.size >= 3;
   addCheck(10, 'palette-diversity', hasColorVariety, hasColorVariety ? '' : `Only ${uniquePals.size} palette colors used. Use at least 4-6 contrasting palette colors (e.g. pal.coral, pal.mustard, pal.sky, pal.paper, pal.steel).`);
 
   // 11. Anti-Monolith Guard (flags single oversized blocks when detail density is low)
@@ -214,7 +218,23 @@ export function validateScene(code, format = 'svg', prompt = '') {
   }
 
   // If a prompt is provided, run prompt fidelity verification
-  if (prompt && prompt.trim()) {
+  // The legacy environment heuristic treats any chair as an office and any desk
+  // as a classroom. It cannot measure the fidelity of a part-based model.
+  if (report.name.startsWith('model-')) {
+    const parts = readAssembly(code);
+    const text = unwrapCorePrompt(prompt);
+    let message = '';
+    try {
+      if(!parts) throw Error('Could not read scene geometry.');
+      if (/\b(badminton|playing tennis)\b/i.test(text) && !/\b(racket|racquet|shoe)s?\b/i.test(text)) throw Error('Missing court animation.');
+      if (/\b(rocket|spaceship)\b/i.test(text) && /\b(launch|firing|leaving|orbit)\b/i.test(text) && !/Exhaust|parts.flame/.test(code)) throw Error('Missing launch animation.');
+      if(text && !quickModel(text) && !movingModel(text)) checkParts(parts,text);
+    } catch(error) {
+      message=error.message;
+    }
+    report.checks.push({id:101,label:'parts',ok:!message,message});
+    if(message)report.valid=false;
+  } else if (prompt && prompt.trim()) {
     const fidelity = validatePromptFidelity(code, prompt, format);
     report.fidelity = fidelity;
     report.checks = [...report.checks, ...fidelity.checks];

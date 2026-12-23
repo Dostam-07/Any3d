@@ -455,10 +455,16 @@ var Pixel = (function () {
       var csx, csz;
       for (csx = -1; csx <= 1; csx += 2) for (csz = -1; csz <= 1; csz += 2) corners.push([csx * RX, 0, csz * RZ], [csx * RX * .92, TOP * .35, csz * RZ * .92]);
     }
+    var initialAz=az,initialEl=el,S,OA,OB;
+    function fitView(){
     var minA = 1e9, maxA = -1e9, minB = 1e9, maxB = -1e9;
     corners.forEach(function (p) { var a = dot(R, p[0], p[1], p[2]), b = dot(U, p[0], p[1], p[2]); minA = Math.min(minA, a); maxA = Math.max(maxA, a); minB = Math.min(minB, b); maxB = Math.max(maxB, b); });
-    var S = cam.scale || Math.min((W - 10) / (maxA - minA), (H - 10) / (maxB - minB));
-    var T = cam.target || [0, 0, 0], OA = cam.target ? dot(R, T[0], T[1], T[2]) : (minA + maxA) / 2, OB = cam.target ? dot(U, T[0], T[1], T[2]) : (minB + maxB) / 2;
+    S = cam.scale || Math.min((W - 10) / (maxA - minA), (H - 10) / (maxB - minB));
+    var T = cam.target || [0, 0, 0]; OA = cam.target ? dot(R, T[0], T[1], T[2]) : (minA + maxA) / 2, OB = cam.target ? dot(U, T[0], T[1], T[2]) : (minB + maxB) / 2;
+
+    P.px=1/S;
+    }
+    fitView();
     var CX = W / 2, CY = H / 2;
     /* optional finish. Every default below is the value the original picture used.
        bayer is only 8 (the original matrix) or 4. Any other value is a mistake, not a silent 4. */
@@ -481,6 +487,7 @@ var Pixel = (function () {
     /* the ground, per screen pixel, once: where the pixel's ray meets y = 0, its zone and whether it survives the dissolve */
     var gx = new Float32Array(N), gz = new Float32Array(N), gdep = new Float32Array(N), gmat = new Int16Array(N), gfade = new Float32Array(N);
     var wob = gr.wobble == null ? .3 : gr.wobble, fade = gr.fade == null ? .45 : gr.fade, zone = gr.zone || function () { return 'grass'; };
+    function projectGround(){
     for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
       var i = py * W + px, a = (px + .5 - CX) / S + OA, b = (CY - py - .5) / S + OB;
       var k = -(U[1] * b) / C[1], wx = R[0] * a + U[0] * b + C[0] * k, wz = R[2] * a + U[2] * b + C[2] * k;
@@ -495,6 +502,20 @@ var Pixel = (function () {
       var zm = makeMaterial(zone(wx, wz, P), registry); gmat[i] = zm.id;
     }
 
+    }
+    projectGround();
+    function setCamera(pick) {
+      if (!pick) return;
+      if (pick.reset) {az=initialAz;el=initialEl;}
+      if(Number.isFinite(pick.az))az=pick.az*DEG;
+      if(Number.isFinite(pick.el))el=clamp(pick.el,5,85)*DEG;
+      C=[Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)];
+      R=[Math.cos(az),0,-Math.sin(az)];
+      U=[-Math.sin(az)*Math.sin(el),Math.cos(el),-Math.cos(az)*Math.sin(el)];
+      fitView();
+      projectGround();
+      if (!running)renderAt(lastT==null?spec.still||0:lastT);
+    }
     /* per-frame buffers */
     var depth = new Float32Array(N), tri = new Int32Array(N), wX = new Float32Array(N), wY = new Float32Array(N), wZ = new Float32Array(N), idx = new Int8Array(N), mid = new Int16Array(N), castPx = new Uint8Array(N);
     var triN = [], triMat = [], triD = [], triHot = [], triC = [], solids = [], lines = [], stats = { tris: 0, lines: 0, ms: 0, frames: 0, msSum: 0 };
@@ -713,6 +734,7 @@ var Pixel = (function () {
     if (mq && mq.addEventListener && opts.reduced == null) mq.addEventListener('change', onMq);
     renderAt(spec.still || 0); sync();
     return {
+      setCamera:setCamera, camera:function(){return {az:az/DEG,el:el/DEG};},
       renderAt: renderAt, parts: parts, P: P,
       setLook: function (value) { look = normalizeLook(value); renderAt(lastT == null ? spec.still || 0 : lastT); },
       start: function () { opts.still = false; reduced = false; sync(); }, stop: function () { opts.still = true; sync(); },

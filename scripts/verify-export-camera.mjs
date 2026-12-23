@@ -11,7 +11,6 @@
  *   - a picked camera must change the exported picture (otherwise it is inert)
  *   - the authored angle must match a bundle that carries no camera at all
  *   - an unusable camera must fall back to the authored angle, not break the file
- *   - a pixel export has no camera, so its bundle must be byte-identical either way
  *
  * Requires Playwright.
  */
@@ -45,7 +44,7 @@ function check(name, ok, detail = '') {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 
 /** Bundle a preset with a camera, write it out, and return its URL plus its html. */
 async function build(format, code, camera) {
@@ -61,7 +60,7 @@ async function shoot(entry) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 720 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(entry.url);
+  await page.goto(entry.url + '?still&embed');
   await page.waitForTimeout(2600);
   const stage = page.locator('#stage').first();
   const shot = await stage.screenshot();
@@ -99,8 +98,8 @@ async function difference(a, b) {
   return Math.round(mean * 10) / 10;
 }
 
-/* ---- SVG and worlds: the picked camera has to reach the file -------------- */
-for (const format of ['svg', 'worlds']) {
+/* ---- The picked camera has to reach each exported file ------------------- */
+for (const format of Object.keys(scenes)) {
   const code = fs.readFileSync(scenes[format].file, 'utf8');
   const plain = await build(format, code, null);
   const top = await build(format, code, TOP);
@@ -137,16 +136,6 @@ for (const format of ['svg', 'worlds']) {
   check('an unusable camera still exports a working file', shot.shot.length > 1000 && !shot.errors.length, shot.errors.join(' | '));
   check('an unusable camera falls back to the authored angle',
     await difference(shot.shot, plainShot.shot) < 3);
-}
-
-/* ---- pixel: 2D has no camera, so nothing may change ---------------------- */
-{
-  const code = fs.readFileSync(scenes.pixel.file, 'utf8');
-  const plain = await build('pixel', code, null);
-  const withCamera = await build('pixel', code, TOP);
-  check('a pixel export ignores the camera',
-    plain.html === withCamera.html || plain.html.length === withCamera.html.length,
-    `${plain.html.length} B vs ${withCamera.html.length} B`);
 }
 
 await browser.close();

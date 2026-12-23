@@ -153,6 +153,37 @@ export function convertAny3dToThree(any3dGroup: any): THREE.Group {
  * Exports a Three.js Object3D / Group to a binary GLB ArrayBuffer.
  */
 export async function exportThreeToGlb(object3D: THREE.Object3D): Promise<ArrayBuffer> {
+  // The Worlds preview is in an iframe. GLTFExporter checks typed arrays with
+  // instanceof, which fails across windows. Copy each buffer into this realm
+  // without modifying the live scene or losing custom bevels and instancing.
+  if (!(object3D instanceof THREE.Object3D)) {
+    const copy = object3D as THREE.Object3D;
+    object3D = copy.clone(true);
+    const geometries = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+    object3D.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.geometry) return;
+      let geometry = geometries.get(mesh.geometry);
+      if (!geometry) {
+        geometry = mesh.geometry.clone();
+        const attributes = [...Object.values(geometry.attributes), geometry.index,
+          ...Object.values(geometry.morphAttributes).flat()];
+        for (const attr of attributes) {
+          if (!attr) continue;
+          const buffer = 'data' in attr ? attr.data : attr;
+          buffer.array = structuredClone(buffer.array);
+        }
+        geometries.set(mesh.geometry, geometry);
+      }
+      mesh.geometry = geometry;
+      const instances = mesh as THREE.InstancedMesh;
+      if (instances.isInstancedMesh) {
+        for (const attr of [instances.instanceMatrix, instances.instanceColor]) {
+          if (attr) attr.array = structuredClone(attr.array);
+        }
+      }
+    });
+  }
   const exporter = new GLTFExporter();
   return new Promise<ArrayBuffer>((resolve, reject) => {
     exporter.parse(

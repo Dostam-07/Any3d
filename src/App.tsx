@@ -1,3 +1,5 @@
+import {readHistory,persistHistory,historyKey,promptForScene} from './lib/project-history';
+import {unwrapCorePrompt} from '../server/engine/semantics.js';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { AlertTriangle, X, Key, Server, Eye, Code2, Columns, ShieldCheck } from 'lucide-react';
 import { Header } from './components/Header';
@@ -45,7 +47,6 @@ import {
 import { editSceneOffline } from '../server/llm/offline-editor.js';
 import { validateScene } from '../server/engine/validator.js';
 import { VersionDiff } from './components/VersionDiff';
-import { FirstRunPanel } from './components/FirstRunPanel';
 
 /**
  * A chat is a chat: a message inside a conversation EDITS the scene that is
@@ -62,7 +63,7 @@ function isExplicitNewScene(text: string): boolean {
 
   // Obvious incremental edit keywords with short length — these are edits, NOT new scenes
   const IS_EDIT_MUTATION = /^(?:add|remove|delete|insert|change|turn|make\s+it|move|rotate|scale|hide|color|paint)\b/i.test(t);
-  if (IS_EDIT_MUTATION && t.split(/\s+/).length < 7) {
+  if (IS_EDIT_MUTATION) {
     return false;
   }
 
@@ -70,10 +71,15 @@ function isExplicitNewScene(text: string): boolean {
     /\b(new|another|different|fresh|separate)\s+(scene|project|world)\b/i,
     /\b(start\s+over|start\s+again|from\s+scratch|reset\s+(the\s+)?scene|scrap\s+(this|it)|forget\s+(this|it))\b/i,
     /^(?:create|build|generate|design|draw|paint|make|show)\s+(?:me\s+)?(?:a|an)\b/i,
-    /^(?:a|an)\s+[\w\s-]{8,}/i,
+    /^(?:a|an)\s+\w+/i,
+    /^(?:create|build|generate|design|draw|show)\s+/i,
     /\b(bus|passengers|conductor|cityscape|diorama|street\s+corner|landscape|island|castle|stadium|subway|harbor|airport|classroom|bakery|office|forest|mountain|full\s+of|filled\s+with)\b/i,
   ];
-  return NEW_SCENE_PATTERNS.some((re) => re.test(t));
+  if (NEW_SCENE_PATTERNS.some((re) => re.test(t))) return true;
+  // Short standalone subjects such as "red bicycle" are new requests too.
+  return !/^(?:please|can|could|try|use|give|put|place|swap|replace|adjust|animate|spin|stop|set|change|resize|it|more|less|bigger|smaller|taller|shorter|wider|slower|faster|now|with|without|keep|same|what|why|how|the)\b/.test(t)
+    && /^[a-z][a-z -]{1,50}$/.test(t) && t.split(/\s+/).length<=5;
+
 }
 
 export function App() {
@@ -84,11 +90,13 @@ export function App() {
     } catch {
       // Storage can be unavailable in private browsing; keep the OS preference.
     }
-    return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    return 'dark';
   });
-  const [format, setFormat] = useState<RenderFormat>('svg');
-  const [provider, setProvider] = useState<LLMProvider>('ollama');
-  const [geminiModel, setGeminiModel] = useState<string>('gemini-2.5-flash');
+  const [homeFormat, setHomeFormat] = useState<RenderFormat>('worlds');
+  const [format, setFormat] = useState<RenderFormat>('worlds');
+  const [provider, setProvider] = useState<LLMProvider>(() => localStorage.getItem('any3d_provider') === 'gemini' ? 'gemini' : 'ollama');
+  const [geminiModel, setGeminiModel] = useState<string>(()=>localStorage.getItem('any3d_gemini_model')||'gemini-2.5-flash');
+  useEffect(()=>{localStorage.setItem('any3d_gemini_model',geminiModel);},[geminiModel]);
   const [ollamaModel, setOllamaModel] = useState<string>('qwen2.5-coder:1.5b');
   const [ollamaHost, setOllamaHost] = useState<string>(
     () => localStorage.getItem('any3d_ollama_host') || 'http://localhost:11434'
@@ -96,6 +104,7 @@ export function App() {
   const [apiKey, setApiKey] = useState<string>(
     () => localStorage.getItem('any3d_gemini_key') || ''
   );
+  const [homeSize, setHomeSize] = useState<WebPresentationSize>('card');
   const [size, setSize] = useState<WebPresentationSize>('card');
   const [prompt, setPrompt] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -139,9 +148,7 @@ export function App() {
   //   #/studio      -> legacy Studio workspace (canvas + code editor + inspector)
   const [route, setRoute] = useState<Route>(() => readRoute());
   const activeView = route.view;
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() =>
-    window.matchMedia('(min-width: 1024px)').matches
-  );
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   const go = useCallback((next: Route, replace = false) => {
     const hash = routeToHash(next);
@@ -156,7 +163,7 @@ export function App() {
   const [approvedShare, setApprovedShare] = useState<string | null>(null);
   const isShareApproved = route.view === 'shared' && !!route.share && approvedShare === route.share;
 
-  const goHome = useCallback(() => go({ view: 'home' }), [go]);
+  const goHome = useCallback(() => {setIsSidebarOpen(false); go({view:'home'});},[go]);
   const goStudio = useCallback(() => go({ view: 'studio' }), [go]);
   const openProject = useCallback(
     (projectId: string, replace = false) => go({ view: 'project', projectId }, replace),
@@ -196,32 +203,16 @@ export function App() {
 
   // Multi-Scene Sessions History (persisted)
   const [sessions, setSessions] = useState<SceneSession[]>(() => {
-    try {
-      const saved = localStorage.getItem('any3d_saved_sessions');
-      if (!saved) return [];
-      const parsed = JSON.parse(saved);
-      if (!Array.isArray(parsed)) return [];
-      const seen = new Set<string>();
-      return parsed
-        .filter((s: SceneSession) => {
-          if (!s || !s.id || seen.has(s.id)) return false;
-          seen.add(s.id);
-          return true;
-        })
-        // Retired engines: a saved dither scene was a Pixel.scene with bayer
-        // flags, so it keeps opening instead of turning into a blank SVG.
-        .map((s: SceneSession) => (s.format as string) === 'dither' ? { ...s, format: 'pixel' as const } : s);
-    } catch {
-      return [];
-    }
+    try {return readHistory()} catch {return []}
   });
-  const [currentSessionId, setCurrentSessionId] = useState<string>(() =>
-    isBlankProjectStart ? '' : 'sess-default'
-  );
-
+  const [currentSessionId,setCurrentSessionId]=useState('');
+  const [saveFailed,setSaveFailed]=useState(false);
+  const lastSaved=useRef(sessions);
+  const activeSession = useRef(currentSessionId);
+  activeSession.current = currentSessionId;
   // Agent Chat & Conversation History state
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    if (isBlankProjectStart) return [];
+    if (isBlankProjectStart || route.view!=='studio') return [];
     try {
       const saved = localStorage.getItem('any3d_chat_history');
       return saved ? JSON.parse(saved) : [];
@@ -232,19 +223,37 @@ export function App() {
   const [isChatOpen, setIsChatOpen] = useState<boolean>(true);
   const [isProcessingChat, setIsProcessingChat] = useState<boolean>(false);
 
-  // Sync sessions to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem('any3d_saved_sessions', JSON.stringify(sessions));
-    } catch (e) {
-      console.warn('Failed to save sessions to localStorage', e);
+      if(lastSaved.current!==sessions || localStorage.getItem(historyKey)===null)persistHistory(lastSaved.current,sessions);
+      lastSaved.current=sessions;
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
     }
   }, [sessions]);
+
+  useEffect(()=>{
+    const sync=(event:StorageEvent)=>{
+      if(event.key!==historyKey)return;
+      try{
+        const other=readHistory();
+        setSessions(existing=>{
+          const local=existing.find(s=>s.id===activeSession.current);
+          const next=local?[local,...other.filter(s=>s.id!==local.id)]:other;
+          lastSaved.current=next;
+          return next;
+        });
+      }catch { setSaveFailed(true); }
+    };
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[]);
 
   // Sync chat history to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem('any3d_chat_history', JSON.stringify(messages));
+      if (messages.length) localStorage.setItem('any3d_chat_history', JSON.stringify(messages));
     } catch (e) {
       console.warn('Failed to save chat history to localStorage', e);
     }
@@ -256,25 +265,20 @@ export function App() {
     const id = route.projectId;
     if (!id || isNewProject(id)) return;
     const sess = sessions.find((s) => s.id === id);
-    if (!sess) return;
-    if (id !== currentSessionId) {
-      setCurrentSessionId(sess.id);
+    if (!sess) {
+      if (currentSessionId!==id){setCurrentSessionId('');setMessages([]);setCode('');setErrorMessage('This project is unavailable in this browser. Open History to find saved projects.');goHome();}
+      return;
+    }
+    if (id !== currentSessionId || (!code && !messages.length && sess.code)) {
+      setCurrentSessionId(sess.id);setStageCamera(null);setStageLook(DEFAULT_LOOK);setErrorMessage(null);
       setFormat(sess.format);
+      setSize(sess.size || 'card');
+      setPrompt(promptForScene(sess.messages,sess.code));
       setCode(sess.code);
       setMessages(sess.messages || []);
       setStageView('preview');
     }
-    // The bundled html lives in memory only, so a reload (or a link opened on
-    // another device) restores the code but has no frame to show — the preview
-    // claimed "your scene will appear here" above a valid 121-line scene.
-    // Rebuild whenever this page has nothing to show for the loaded code.
-    if (!currentBundledHtml && sess.code.trim()) {
-      bundleCode(sess.code, sess.format, stageLook, stageCamera)
-        .then((b) => setCurrentBundledHtml(b.html))
-        .catch((e) => console.warn('Deep link bundle error', e));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.view, route.projectId, sessions, currentSessionId, currentBundledHtml]);
+  }, [route.view, route.projectId, currentSessionId, sessions]);
 
   // Arriving at #/project/new by any route (deep link, back/forward, hash change)
   // always means a clean slate — never the previously open project's transcript.
@@ -326,9 +330,6 @@ export function App() {
         // ...and a link shared from a top-down view opens top-down.
         const sharedCamera = sanitizeCamera(payload.camera);
         setStageCamera(sharedCamera);
-        const bundled = await bundleCode(payload.code, payload.format, sharedLook, sharedCamera);
-        if (cancelled) return;
-        setCurrentBundledHtml(bundled.html);
         validateCode(payload.code, payload.format, payload.prompt)
           .then((report) => { if (!cancelled) setValidation(report); })
           .catch(() => undefined);
@@ -350,10 +351,12 @@ export function App() {
     setSessions((prev) => {
       const idx = prev.findIndex((s) => s.id === currentSessionId);
       if (idx < 0) return prev;
+      if(prev[idx].messages===messages && prev[idx].code===code && prev[idx].format===format && (prev[idx].size||'card')===size)return prev;
       const firstUser = messages.find((m) => m.role === 'user');
       const title = prev[idx].title || firstUser?.content.slice(0, 36) || 'Untitled project';
       const updated: SceneSession = {
         ...prev[idx],
+        size,
         title,
         format,
         code: code || prev[idx].code,
@@ -364,7 +367,7 @@ export function App() {
       copy[idx] = updated;
       return copy;
     });
-  }, [currentSessionId, messages, code, format]);
+  }, [currentSessionId, messages, code, format, size]);
 
   // Global Keyboard Shortcuts (Ctrl+B = Sidebar, Ctrl+N = New Scene/Home, Ctrl+J = Chat, Ctrl+K = Presets, Ctrl+I = Inspector)
   useEffect(() => {
@@ -399,14 +402,12 @@ export function App() {
   // Load presets and Ollama models on mount. A scene is only loaded by an
   // explicit prompt, restored project, or preset selection.
   useEffect(() => {
-    fetchPresets().then((data) => {
-      setPresets(data);
-    });
+    fetchPresets().then(setPresets).catch(()=>setErrorMessage('Cannot reach the Any3D server. Start it with npm run dev.'));
 
     fetchOllamaModels(ollamaHost).then((models) => {
-      setOllamaModels(models);
-      if (models.length > 0) {
-        const chatModels = models.filter((m) => !m.name.includes('embed'));
+      const chatModels = models.filter(m=>!/embed|flux|vision|moondream/i.test(m.name));
+      setOllamaModels(chatModels);
+      if (chatModels.length > 0) {
         // Keep the fast default for scene generation; edits go through a compact
         // edit plan, so they stay quick even on a small model. Users can pick a
         // bigger model from the project toolbar when they want deeper changes.
@@ -415,75 +416,57 @@ export function App() {
         );
         const anyLightweight = chatModels.find((m) => m.size && m.size < 2.5e9);
         const chosen = lightweightCoder?.name || anyLightweight?.name || chatModels[0]?.name || models[0].name;
-        setOllamaModel(chosen);
-        if (!localStorage.getItem('any3d_gemini_key')) {
-          setProvider('ollama');
-        }
+        const saved=localStorage.getItem('any3d_ollama_model');
+        setOllamaModel(chatModels.find(m=>m.name===saved)?.name||chosen);
+
       }
     });
   }, []);
 
-  // Update validation whenever code or format changes
+  useEffect(()=>{ localStorage.setItem('any3d_provider',provider); },[provider]);
+
+  useEffect(()=>{ if(ollamaModels.some(m=>m.name===ollamaModel))localStorage.setItem('any3d_ollama_model',ollamaModel); },[ollamaModels,ollamaModel]);
+
+  // One build per code change. Drop stale responses when switching projects.
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const refreshSandbox = useCallback(() => {setErrorMessage(null);setPreviewRevision(v=>v+1)}, []);
+  const cameraAndLook = useRef({stageLook,stageCamera});
+  cameraAndLook.current = {stageLook,stageCamera};
+  useEffect(() => {
+    setCurrentBundledHtml('');
+    setIsBundling(Boolean(code));
+    if (!code) { setValidation(null); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const {signal} = controller;
+      const {stageLook,stageCamera} = cameraAndLook.current;
+      try {
+        const bundled = await bundleCode(code,format,stageLook,stageCamera,signal);
+        if (!signal.aborted) setCurrentBundledHtml(bundled.html);
+      } catch(error) {
+        if (!signal.aborted) setErrorMessage(error instanceof Error ? error.message : 'The preview could not be built. Check the code or restore an earlier version.');
+      } finally {
+        if (!signal.aborted) setIsBundling(false);
+      }
+    },150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [code,format,previewRevision]);
+
   useEffect(() => {
     if (!code) return;
-    validateCode(code, format, prompt)
-      .then((rep) => setValidation(rep))
-      .catch((e) => console.error(e));
-  }, [code, format, prompt]);
+    let stale = false;
+    validateCode(code,format,prompt).then(report=>{
+      if(!stale)setValidation(report);
+    }).catch(console.warn);
+    return ()=>{stale=true;};
+  },[code,format,prompt]);
 
-  // Bundle code into standalone HTML
-  const refreshSandbox = useCallback(async () => {
-    if (!code) return;
-    setIsBundling(true);
-    try {
-      const res = await bundleCode(code, format, stageLook, stageCamera);
-      setCurrentBundledHtml(res.html);
-    } catch (err) {
-      console.error('Bundling error:', err);
-    } finally {
-      setIsBundling(false);
-    }
-  }, [code, format]);
-
-  // Debounced auto-refresh when code changes
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      refreshSandbox();
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [code, format, refreshSandbox]);
-
-  // When engine format switches, switch to an appropriate preset and record checkpoint
-  const handleFormatChange = (newFormat: RenderFormat) => {
-    setFormat(newFormat);
-    const candidate = presets.find((p) => p.format === newFormat);
-    if (candidate) {
-      setCurrentPresetId(candidate.id);
-      setCode(candidate.code);
-      bundleCode(candidate.code, newFormat, stageLook, stageCamera)
-        .then((b) => setCurrentBundledHtml(b.html))
-        .catch((e) => console.warn('Format change bundle error', e));
-      const nextVer = (messages.filter((m) => m.role === 'assistant' && m.version).length || 0) + 1;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `msg-${Date.now()}-u`,
-          role: 'user',
-          content: `Switch engine format to ${newFormat.toUpperCase()}`,
-          timestamp: Date.now(),
-          format: newFormat,
-        },
-        {
-          id: `msg-${Date.now()}-a`,
-          role: 'assistant',
-          content: `Switched engine format to ${newFormat.toUpperCase()} and loaded starter scene (v${nextVer})`,
-          timestamp: Date.now(),
-          codeSnapshot: candidate.code,
-          format: newFormat,
-          version: nextVer,
-          summary: `Switched to ${newFormat.toUpperCase()}`,
-        },
-      ]);
+  // Changing an engine never loads a preset or overwrites a saved scene.
+  const handleFormatChange = (next: RenderFormat) => {
+    if (!code || next === format) setFormat(next);
+    else {
+      const description=prompt || messages.find(m=>m.role==='user')?.content || sceneTitle(code);
+      void handleSendMessage('/'+next+' '+description,true);
     }
   };
 
@@ -514,23 +497,25 @@ export function App() {
   );
 
   const handleSelectSession = (sess: SceneSession) => {
-    setCurrentSessionId(sess.id);
+    setIsSidebarOpen(false);
+    setCurrentSessionId(sess.id);setStageCamera(null);setStageLook(DEFAULT_LOOK);
     setFormat(sess.format);
+    setSize(sess.size || 'card');
+    setPrompt(promptForScene(sess.messages,sess.code));
+    setCurrentPresetId('');
+    setErrorMessage(null);
     setCode(sess.code);
     setMessages(sess.messages || []);
     setStageView('preview');
     // Opening a project always lands on its own page, not the Studio.
     openProject(sess.id);
-    bundleCode(sess.code, sess.format, stageLook, stageCamera)
-      .then((b) => setCurrentBundledHtml(b.html))
-      .catch((e) => console.warn('Select session bundle error', e));
   };
 
   const handleDeleteSession = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setSessions((prev) => prev.filter((s) => s.id !== id));
     if (currentSessionId === id) {
-      setCurrentSessionId('');
+      setCurrentSessionId('');setMessages([]);setCode('');localStorage.removeItem('any3d_chat_history');goHome();
     }
   };
 
@@ -543,7 +528,7 @@ export function App() {
 
   // "New project" entry point (sidebar CTA / Ctrl+N): opens the blank project page.
   const handleNewScene = () => {
-    startNewProject();
+    setIsSidebarOpen(false);startNewProject();
   };
 
   const handleStartSceneFromHome = async (
@@ -555,6 +540,9 @@ export function App() {
     const newSessId = `sess-${Date.now()}`;
     const startedAt = Date.now();
 
+    setIsSidebarOpen(false);
+    setStageCamera(null);
+    setStageLook(DEFAULT_LOOK);
     setPrompt(promptText);
     setFormat(targetFormat);
     setSize(targetSize);
@@ -578,8 +566,9 @@ export function App() {
     setSessions((prev) => [
       {
         id: newSessId,
-        title: promptText.slice(0, 36),
+        title: unwrapCorePrompt(promptText).slice(0, 80),
         format: targetFormat,
+        size: targetSize,
         updatedAt: startedAt,
         messages: [userMsg],
         code: '',
@@ -605,51 +594,50 @@ export function App() {
         visualReferences: webImages,
       });
 
-      setCode(res.code);
-      setValidation(res.validation);
-      setCurrentPresetId('');
       countSceneCreated();
-      setStageView('preview');
-      try {
-        const bundled = await bundleCode(res.code, targetFormat, stageLook, stageCamera);
-        setCurrentBundledHtml(bundled.html);
-      } catch (bundleErr) {
-        console.warn('Initial bundle warning', bundleErr);
-      }
-
       const newMsgs: ChatMessage[] = [
         userMsg,
         {
           id: `msg-${Date.now()}-a`,
           role: 'assistant',
-          content: `Generated ${targetFormat.toUpperCase()} scene for "${promptText}" (v1)`,
+          content: res.fallbackNotice || `Created your model with ${res.model}.`,
           timestamp: Date.now(),
           codeSnapshot: res.code,
+          scenePrompt:promptText,
           format: targetFormat,
           version: 1,
           visualReferences: res.visualResearch?.references,
           summary: `Created ${targetFormat} scene: ${promptText.slice(0, 45)}`,
         },
       ];
-      setMessages(newMsgs);
+      if(activeSession.current===newSessId){
+        setCode(res.code);
+        setValidation(res.validation);
+        setStageView('preview');
+        setMessages(newMsgs);
+      }
 
       const newSession: SceneSession = {
         id: newSessId,
-        title: promptText.slice(0, 36),
+        title: unwrapCorePrompt(promptText).slice(0, 80),
         format: targetFormat,
+        size:targetSize,
         updatedAt: Date.now(),
         messages: newMsgs,
         code: res.code,
       };
       setSessions((prev) => {
         const idx = prev.findIndex((s) => s.id === newSessId);
-        if (idx < 0) return [newSession, ...prev];
+        if (idx < 0) return prev;
         const copy = [...prev];
-        copy[idx] = newSession;
+        copy[idx] = {...newSession,title:prev[idx].title};
         return copy;
       });
     } catch (err: any) {
-      setErrorMessage(err.message || 'Generation failed');
+      if(activeSession.current===newSessId){
+        const detail=err.message || 'Generation failed';
+        setMessages([userMsg,{ id:newSessId+'-error',role:'assistant',content:detail,timestamp:Date.now(),format:targetFormat }]);
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -658,7 +646,7 @@ export function App() {
   const handleEnhancePromptText = async (promptText: string): Promise<string> => {
     const res = await enhancePromptApi({
       prompt: promptText,
-      format,
+      format: homeFormat,
       provider,
       geminiModel,
       ollamaModel,
@@ -677,9 +665,6 @@ export function App() {
     setCurrentSessionId(sessId);
     openProject(sessId);
     setStageView('preview');
-    bundleCode(preset.code, preset.format, stageLook, stageCamera)
-      .then((b) => setCurrentBundledHtml(b.html))
-      .catch((e) => console.warn('Preset bundle error', e));
 
     const nextVer = (messages.filter((m) => m.role === 'assistant' && m.version).length || 0) + 1;
     const userMsg: ChatMessage = {
@@ -747,9 +732,6 @@ export function App() {
     ]);
     countSceneCreated();
     openProject(newSessId);
-    bundleCode(preset.code, preset.format, stageLook, stageCamera)
-      .then((b) => setCurrentBundledHtml(b.html))
-      .catch((e) => console.warn('Remix bundle error', e));
   };
 
   // Reset to current preset
@@ -760,6 +742,7 @@ export function App() {
 
   // Save Settings
   const handleSaveApiKey = (key: string) => {
+    if(key && !apiKey)setProvider('gemini');
     setApiKey(key);
     localStorage.setItem('any3d_gemini_key', key);
   };
@@ -802,12 +785,6 @@ export function App() {
       setCurrentPresetId('');
       countSceneCreated();
       setStageView('preview');
-      try {
-        const bundled = await bundleCode(res.code, format, stageLook, stageCamera);
-        setCurrentBundledHtml(bundled.html);
-      } catch (bundleErr) {
-        console.warn('Initial bundle warning', bundleErr);
-      }
 
       // Add to conversational history with version snapshot
       const nextVer = (messages.filter((m) => m.role === 'assistant' && m.version).length || 0) + 1;
@@ -821,7 +798,7 @@ export function App() {
       const assistantMsg: ChatMessage = {
         id: `msg-${Date.now()}-a`,
         role: 'assistant',
-        content: `Generated ${format.toUpperCase()} scene for "${prompt}" (v${nextVer})`,
+        content: res.fallbackNotice || `Created your model with ${res.model}.`,
         timestamp: Date.now(),
         codeSnapshot: res.code,
         format,
@@ -838,9 +815,9 @@ export function App() {
   };
 
   // Conversational Code Mutation & Slash Command Handler
-  const handleSendMessage = async (text: string) => {
+  const handleSendMessage = async (text: string, convert = false) => {
     const trimmed = text.trim();
-    if (!trimmed || isProcessingChat) return;
+    if (!trimmed || isProcessingChat || isGenerating) return;
 
     // Direct slash utility commands
     if (trimmed === '/clear') {
@@ -979,17 +956,17 @@ export function App() {
       targetFormat = 'svg';
       instruction = trimmed.replace(/^\/svg\s*/i, '');
       commandUsed = '/svg';
-      setFormat('svg');
+
     } else if (/^\/(?:worlds|world)\s*/i.test(trimmed)) {
       targetFormat = 'worlds';
       instruction = trimmed.replace(/^\/(?:worlds|world)\s*/i, '');
       commandUsed = '/worlds';
-      setFormat('worlds');
+
     } else if (/^\/pixel\s*/i.test(trimmed)) {
       targetFormat = 'pixel';
       instruction = trimmed.replace(/^\/pixel\s*/i, '');
       commandUsed = '/pixel';
-      setFormat('pixel');
+
     }
 
     if (!instruction.trim()) {
@@ -1001,8 +978,10 @@ export function App() {
     // into a real local project on first send — the source it came from is untouched.
     const needsLocalSession =
       route.view === 'shared' || (route.view === 'project' && isNewProject(route.projectId));
+    let requestSession=currentSessionId;
     if (needsLocalSession && !currentSessionId) {
       const id = `sess-${Date.now()}`;
+      requestSession=id;
       setCurrentSessionId(id);
       openProject(id, true);
       setSessions((prev) => [
@@ -1024,7 +1003,7 @@ export function App() {
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}-u`,
       role: 'user',
-      content: trimmed,
+      content: convert ? 'Switch to '+targetFormat.toUpperCase() : trimmed,
       command: commandUsed,
       timestamp: Date.now(),
       format: targetFormat,
@@ -1053,7 +1032,7 @@ export function App() {
 
       if (isNewGen) {
         setIsGenerating(true);
-        setPrompt(instruction);
+
         try {
           const res = await generateAny3d({
             provider,
@@ -1064,27 +1043,27 @@ export function App() {
             format: targetFormat,
             size,
             prompt: instruction,
+            sourceCode: convert && /(?:const solids = |^  solids: )/m.test(code) ? code : undefined,
             seed: seedLocked ? seed : undefined,
           });
 
+          if(activeSession.current!==requestSession) return;
+          setPrompt(instruction);
+          if(!convert)setStageCamera(null);
+          setFormat(targetFormat);
           setCode(res.code);
           setValidation(res.validation);
           setCurrentPresetId('');
           setStageView('preview');
           countSceneCreated();
-          try {
-            const bundled = await bundleCode(res.code, targetFormat, stageLook, stageCamera);
-            setCurrentBundledHtml(bundled.html);
-          } catch (bundleErr) {
-            console.warn('Bundle error', bundleErr);
-          }
 
           const assistantMsg: ChatMessage = {
             id: `msg-${Date.now()}-a`,
             role: 'assistant',
-            content: `Generated ${targetFormat.toUpperCase()} scene for "${instruction}" (v${nextVer})`,
+            content: res.fallbackNotice || `Created version ${nextVer} with ${res.model}.`,
             timestamp: Date.now(),
             codeSnapshot: res.code,
+            scenePrompt:instruction,
             format: targetFormat,
             version: nextVer,
             seed: seedLocked ? seed : undefined,
@@ -1106,12 +1085,6 @@ export function App() {
           setCurrentPresetId('');
           setStageView('preview');
           countEdit(currentSessionId || 'unknown');
-          try {
-            const bundled = await bundleCode(offline.code, targetFormat, stageLook, stageCamera);
-            setCurrentBundledHtml(bundled.html);
-          } catch (bundleErr) {
-            console.warn('Bundle error', bundleErr);
-          }
           const assistantMsg: ChatMessage = {
             id: `msg-${Date.now()}-a`,
             role: 'assistant',
@@ -1119,6 +1092,7 @@ export function App() {
             timestamp: Date.now(),
             format: targetFormat,
             codeSnapshot: offline.code,
+            scenePrompt:prompt,
             version: nextVer,
             seed: seedLocked ? seed : undefined,
             summary: offline.summary,
@@ -1138,6 +1112,7 @@ export function App() {
           apiKey,
         });
 
+        if(activeSession.current!==requestSession) return;
         const didChange = res.changed !== false && res.code !== code;
 
         if (didChange) {
@@ -1146,12 +1121,6 @@ export function App() {
           setCurrentPresetId('');
           setStageView('preview');
           countEdit(currentSessionId || 'unknown');
-          try {
-            const bundled = await bundleCode(res.code, targetFormat, stageLook, stageCamera);
-            setCurrentBundledHtml(bundled.html);
-          } catch (bundleErr) {
-            console.warn('Bundle error', bundleErr);
-          }
         }
 
         // Never claim a change that did not happen — that is what made edits look
@@ -1164,6 +1133,7 @@ export function App() {
             : res.summary || `I could not apply that change to this scene.`,
           timestamp: Date.now(),
           codeSnapshot: didChange ? res.code : undefined,
+          scenePrompt:prompt,
           format: targetFormat,
           version: didChange ? nextVer : undefined,
           seed: didChange && seedLocked ? seed : undefined,
@@ -1173,6 +1143,7 @@ export function App() {
         }
       }
     } catch (err: any) {
+      if(activeSession.current!==requestSession) return;
       const errMsg: ChatMessage = {
         id: `msg-${Date.now()}-err`,
         role: 'assistant',
@@ -1181,7 +1152,7 @@ export function App() {
         format: targetFormat,
       };
       setMessages((prev) => [...prev, errMsg]);
-      setErrorMessage(err.message || 'Chat operation failed');
+      if(route.view==='studio')setErrorMessage(err.message || 'Chat operation failed');
     } finally {
       setIsProcessingChat(false);
     }
@@ -1198,6 +1169,9 @@ export function App() {
   const handleRestoreVersion = (msg: ChatMessage) => {
     if (msg.codeSnapshot) {
       setCode(msg.codeSnapshot);
+      setPrompt(msg.scenePrompt||promptForScene(messages,msg.codeSnapshot));
+      setStageCamera(null);
+      setErrorMessage(null);
       if (msg.format) {
         setFormat(msg.format);
       }
@@ -1356,7 +1330,7 @@ export function App() {
           type="button"
           aria-label="Close navigation"
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 z-20 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px]"
         />
       )}
       <Sidebar
@@ -1379,7 +1353,7 @@ export function App() {
 
       {/* Main Display Container */}
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-        {/* Error / Alert Banner */}
+        {saveFailed&&<div role="alert" className="p-2 text-sm text-center bg-amber-200 text-black">Browser storage is full or unavailable. Export your work before closing.</div>}
         {errorMessage && (
           <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2 flex items-center justify-between text-xs text-amber-200 animate-fade-in shrink-0 z-50">
             <div className="flex items-center gap-2 overflow-hidden">
@@ -1419,7 +1393,7 @@ export function App() {
         )}
 
         {/* Global Navigation Header (Home & Studio). The project page owns its own chrome. */}
-        {activeView !== 'project' && (
+        {activeView === 'studio' && (
         <Header
           format={format}
           setFormat={handleFormatChange}
@@ -1450,32 +1424,17 @@ export function App() {
 
         {/* Home View vs Studio View */}
         {activeView === 'home' ? (
-          // First-run panel: show when there are no saved sessions and no model
-          // is configured yet. It gives the new user one clear next action.
-          (sessions.length === 0 &&
-            ((provider === 'ollama' && ollamaModels.length === 0) ||
-              (provider === 'gemini' && !apiKey))) ? (
-            <FirstRunPanel
-              provider={provider}
-              setProvider={setProvider}
-              ollamaModel={ollamaModel}
-              setOllamaModel={setOllamaModel}
-              ollamaModels={ollamaModels}
-              geminiModel={geminiModel}
-              setGeminiModel={setGeminiModel}
-              hasApiKey={Boolean(apiKey)}
-              onOpenApiKey={() => setIsApiKeyOpen(true)}
-              onStartScene={handleStartSceneFromHome}
-              setFormat={handleFormatChange}
-              format={format}
-            />
-          ) : (
             <Homepage
               onStartScene={handleStartSceneFromHome}
-              format={format}
-              setFormat={handleFormatChange}
-              size={size}
-              setSize={setSize}
+              format={homeFormat}
+              setFormat={setHomeFormat}
+              size={homeSize}
+              setSize={setHomeSize}
+              recent={sessions.reduce<SceneSession|undefined>((a,b)=>!a||a.updatedAt<b.updatedAt?b:a,undefined)?.title}
+              onProjects={()=>setIsSidebarOpen(true)}
+              onStudio={goStudio}
+              theme={theme}
+              onTheme={()=>setTheme(theme==='dark'?'light':'dark')}
               provider={provider}
               setProvider={setProvider}
               ollamaModel={ollamaModel}
@@ -1488,12 +1447,7 @@ export function App() {
               onOpenGallery={() => setIsGalleryOpen(true)}
               isGenerating={isGenerating}
               onEnhancePrompt={handleEnhancePromptText}
-              presets={presets}
-              onSelectPreset={handleSelectPreset}
-              sessions={sessions}
-              onSelectSession={handleSelectSession}
             />
-          )
         ) : activeView === 'studio' ? (
           <div className="flex-1 flex flex-col h-full overflow-hidden">
             {/* Main Studio Workspace (Agent Studio Panel + Switched Stage) */}
@@ -1725,7 +1679,7 @@ export function App() {
              </div>
            )}
            {(route.view !== 'shared' || isShareApproved) && (
-           <ProjectPage
+           <ProjectPage key={route.projectId||route.view}
              projectId={route.projectId || (route.view === 'shared' ? 'shared' : NEW_PROJECT_ID)}
             title={
               sessions.find((s) => s.id === currentSessionId)?.title ||
@@ -1735,7 +1689,7 @@ export function App() {
             messages={messages}
             isProcessing={isProcessingChat || isGenerating}
             format={format}
-            onSelectFormat={setFormat}
+            onSelectFormat={handleFormatChange}
             providerLabel={provider === 'gemini' ? 'Gemini' : 'Ollama'}
             modelName={provider === 'gemini' ? geminiModel : ollamaModel || 'local'}
             hasApiKey={Boolean(apiKey)}
@@ -1792,7 +1746,7 @@ export function App() {
         onClose={() => setIsGalleryOpen(false)}
         presets={presets}
         currentId={currentPresetId}
-        onSelectPreset={handleSelectPreset}
+        onSelectPreset={activeView==='home'?handleRemixPreset:handleSelectPreset}
         onRemixPreset={handleRemixPreset}
       />
 

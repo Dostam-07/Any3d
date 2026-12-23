@@ -96,26 +96,22 @@ app.get('/api/ollama/models', async (req, res) => {
 app.post('/api/generate', async (req, res) => {
   try {
     const {
-      provider = 'gemini',
+      provider = 'ollama',
       apiKey = '',
       ollamaHost = 'http://localhost:11434',
       model = '',
-      format = 'svg',
+      format = 'worlds',
       size = 'card',
       prompt = '',
       seed = null,
       visualReferences = [],
     } = req.body;
 
-    if (!prompt) return res.status(400).json({ error: 'Prompt is required' });
-
-    // Conduct authentic real-world web visual research on the user's requested entities
-    let visualResearch = null;
-    try {
-      visualResearch = await performVisualResearch(prompt, 6);
-    } catch (e) {
-      console.warn('[Visual Research] error:', e.message);
-    }
+    if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).json({ error: 'Prompt is required' });
+    if (!['worlds','svg','pixel'].includes(format) || !['mini','hero','card'].includes(size) || !Array.isArray(visualReferences))
+      return res.status(400).json({error:'Invalid render settings'});
+    // Web search is opt-in. Never delay a local build on external image requests.
+    const visualResearch = req.body.webResearch === true ? await performVisualResearch(prompt, 6).catch(()=>null) : null;
 
     const key = apiKey || process.env.GEMINI_API_KEY || '';
     const result = await generateScene({
@@ -128,6 +124,7 @@ app.post('/api/generate', async (req, res) => {
       prompt,
       seed: seed == null ? null : Number(seed),
       visualResearch,
+      sourceCode:typeof req.body.sourceCode==='string'?req.body.sourceCode:'',
       visualReferences: visualReferences?.length ? visualReferences : (visualResearch?.references || []),
     });
 
@@ -136,7 +133,7 @@ app.post('/api/generate', async (req, res) => {
       visualResearch,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.cause ? 422 : 500).json({ error: err.message });
   }
 });
 

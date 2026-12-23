@@ -1,3 +1,5 @@
+import {installViewport} from '../../core/kernels/viewport.js';
+const withViewport=(template,type)=>template.replace('</body>',()=>`<script>(${installViewport.toString()})(${JSON.stringify(type)});</script></body>`);
 import esbuild from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,7 +104,7 @@ export function bundleSVG(figureCode, look = null, camera = null) {
 
   sanitized = balanceBraces(sanitized);
 
-  return benchTemplate
+  return withViewport(benchTemplate,'any3d')
     .replace('/*KERNEL*/', () => `\n${lookPrelude}${cameraScript}${kernel}\n`)
     .replace('/*FIGURE*/', () => `\n${sanitized}\n`);
 }
@@ -110,7 +112,6 @@ export function bundleSVG(figureCode, look = null, camera = null) {
 /**
  * Assemble a standalone offline HTML file for an Any3d Pixel scene.
  */
-// A 2D engine has no camera, so `camera` is accepted and ignored.
 export function bundlePixel(pixelCode, look = null, camera = null) {
   const benchTemplate = getPixelBenchTemplate();
   const kernel = getPixelKernel();
@@ -122,9 +123,9 @@ export function bundlePixel(pixelCode, look = null, camera = null) {
       })};\n`
     : '';
 
-  return benchTemplate
+  return withViewport(benchTemplate,'any3d-pixel')
     .replace('/*TITLE*/', () => title)
-    .replace('/*KERNEL*/', () => `\n${lookPrelude}${kernel}\n`)
+    .replace('/*KERNEL*/', () => `\n${lookPrelude}${cameraPrelude(camera)}${kernel}\n`)
     .replace('/*SCENE*/', () => `\n${pixelCode.replace(/\r\n/g, '\n').trim()}\n`);
 }
 
@@ -277,7 +278,11 @@ if (runtime) {
       changed = true;
     }
     if (d.look !== undefined) runtime.setLook(d.look);
-    if (d.camera && typeof d.camera.az === 'number' && typeof d.camera.el === 'number') {
+    if (typeof d.zoom === 'number') {
+      runtime.setCamera({dist:runtime.stats().camera.dist*d.zoom});
+      changed = true;
+    }
+    if (d.camera && (d.camera.reset || (typeof d.camera.az === 'number' && typeof d.camera.el === 'number'))) {
       runtime.setCamera(d.camera);
       changed = true;
     }
@@ -332,7 +337,7 @@ if (runtime) {
   });
 
   const bundledJs = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-  return benchTemplate.replace('<!-- SCRIPT_INJECTION -->', () => `<script>${bundledJs}</script>`);
+  return withViewport(benchTemplate,'any3d-world').replace('<!-- SCRIPT_INJECTION -->', () => `<script>${bundledJs}</script>`);
 }
 
 /**

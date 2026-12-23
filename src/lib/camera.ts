@@ -7,13 +7,15 @@
  */
 export type CameraPick = { reset: true } | { az: number; el: number };
 
-export type CameraPreset = 'iso' | 'top' | 'front' | 'side';
+export type CameraPreset = 'iso' | 'top' | 'front' | 'side' | 'back' | 'left';
 
 export const CAMERA_PRESETS: Record<CameraPreset, CameraPick> = {
   iso: { reset: true },
   top: { az: 0, el: 85 },
   front: { az: 0, el: 15 },
-  side: { az: 85, el: 20 },
+  side: { az: 90, el: 15 },
+  back: { az: 180, el: 15 },
+  left: { az: 270, el: 15 },
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

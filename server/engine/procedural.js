@@ -14,7 +14,7 @@ import { extractPromptSemantics, unwrapCorePrompt } from './semantics.js';
 
 export function synthesizeProceduralScene(prompt, format = 'svg', visualResearch = null, size = 'card') {
   const p = (prompt || '').trim();
-  const core = unwrapCorePrompt(p);
+  const core = unwrapCorePrompt(p).replace(/[<>*\\\r\n]/g,' ');
   const semantics = extractPromptSemantics(p);
   const effectiveSize = semantics.requestedSize || (semantics.category === 'harbor' || semantics.category === 'space' ? 'hero' : size) || 'card';
 
@@ -27,7 +27,7 @@ export function synthesizeProceduralScene(prompt, format = 'svg', visualResearch
     }
   }
 
-  const slug = core.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '') || 'scene';
+  const slug = core.toLowerCase().replace(/^(?=[0-9])/, 'scene-').replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '') || 'scene';
   const cleanTitle = (core.slice(0, 45) || 'Any3d Scene').replace(/'/g, "\\'");
   const cleanMeans = ((visualResearch?.decomposition?.summary) || core.slice(0, 130) || 'An interactive isometric scene').replace(/'/g, "\\'");
 
@@ -330,7 +330,7 @@ export default defineWorld({
     return { teacher, minuteHand, hourHand };
   },
   tick(world) {
-    const { parts, time } = world;
+    const { parts, t:time } = world;
     if (parts.minuteHand) parts.minuteHand.rotation.z = -time * 0.4;
     if (parts.hourHand) parts.hourHand.rotation.z = -time * 0.04;
   }
@@ -403,7 +403,7 @@ export default defineWorld({
     return { player1: p1Group, player2: p2Group, shuttle };
   },
   tick(world) {
-    const { parts, time } = world;
+    const { parts, t:time } = world;
     if (parts.player1) parts.player1.position.y = Math.abs(Math.sin(time * 3)) * 0.1;
     if (parts.player2) parts.player2.position.y = Math.abs(Math.sin(time * 3 + 1.2)) * 0.1;
     if (parts.shuttle) {

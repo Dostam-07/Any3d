@@ -44,6 +44,7 @@ export interface OllamaModelInfo {
 }
 
 export interface GeneratorConfig {
+  sourceCode?: string;
   provider: LLMProvider;
   geminiModel: string;
   ollamaModel: string;
@@ -94,6 +95,7 @@ export interface ChatMessage {
   command?: SlashCommandType;
   timestamp: number;
   codeSnapshot?: string;
+  scenePrompt?: string;
   format?: RenderFormat;
   version?: number;
   summary?: string;

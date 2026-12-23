@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { extractPromptSemantics, unwrapCorePrompt } from '../engine/semantics.js';
+import {quickModel} from '../engine/parts.js';
+import { unwrapCorePrompt } from '../engine/semantics.js';
 
 const ENHANCER_SYSTEM_PROMPT = `You are a prompt engineering expert specializing in 3D procedural scenes.
 Your task is to take a short, simple user prompt and expand it into a rich, detailed scene description that generates visually stunning 3D procedural scenes.
@@ -23,6 +24,7 @@ export async function enhancePromptWithAI({
   if (!trimmed) return trimmed;
   const cleanCore = unwrapCorePrompt(trimmed);
 
+  if(quickModel(cleanCore)||/\b(badminton|tennis|rocket)\b/i.test(cleanCore))return enhancePromptOffline(cleanCore);
   // 1. Try Gemini if configured
   if (provider === 'gemini' && apiKey) {
     try {
@@ -110,19 +112,10 @@ export function enhancePromptOffline(rawPrompt) {
 
   const core = unwrapCorePrompt(trimmed);
   const cleanCore = core.replace(/[.]+$/, '').trim();
-  const semantics = extractPromptSemantics(cleanCore);
-
-  const propsPhrase = semantics.secondaryObjects.length > 0
-    ? `with detailed ${semantics.secondaryObjects.join(' and ')}`
-    : 'with layered structural elements';
-
-  let lighting = 'directional rim lighting and tactile material contrast';
-  if (semantics.isIndoor) lighting = 'warm ambient indoor glow and directional rim lighting';
-  else if (semantics.isWater) lighting = 'specular water reflections and directional rim lighting';
-
-  const motion = semantics.actions.length > 0
-    ? `a synchronized ${semantics.actions.join(' and ')} motion loop`
-    : 'a synchronized continuous motion loop';
-
-  return `A detailed modular isometric scene depicting ${cleanCore}, ${propsPhrase}, featuring ${lighting}, and ${motion} in tick().`;
+  if (/\b(badminton|tennis)\b/i.test(cleanCore)&&!/\b(shoe|racket|racquet|ball)s?\b/i.test(cleanCore))
+    return cleanCore+', on a marked court with a net, rackets and a continuous rally.';
+  if (/\brocket\b/i.test(cleanCore)&&/\b(orbit|launch|leaving|firing|takeoff)\b/i.test(cleanCore))
+    return cleanCore+', with fins, a circular window and a bright exhaust plume as it accelerates upward.';
+  if(quickModel(cleanCore))return 'A detailed 3D scene of '+cleanCore+'.';
+  return cleanCore+'. Show the main silhouette clearly, with connected parts, realistic proportions and contrasting materials.';
 }

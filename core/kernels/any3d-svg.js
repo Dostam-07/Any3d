@@ -1322,6 +1322,7 @@ var Any3d = (function () {
       if (typeof spec.el === 'number' && isFinite(spec.el)) elRest = Math.max(-89, Math.min(89, spec.el));
       if (typeof spec.pad === 'number' && isFinite(spec.pad) && spec.pad > 0) camSpec.pad = spec.pad;
       fit();
+      restCenter = cam.project(center.x,center.y,center.z);
       render();
       return { az: azRest, el: elRest, pad: camSpec.pad };
     };

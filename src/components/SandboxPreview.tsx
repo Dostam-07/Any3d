@@ -33,6 +33,8 @@ import { CAMERA_PRESETS, cameraLabel, type CameraPick } from '../lib/camera';
 import { renderStoryboard } from '../lib/storyboard';
 
 export interface SandboxPreviewHandle {
+  send:(msg:Record<string,unknown>)=>void;
+  downloadPng:()=>Promise<void>;
   exportGlb: () => Promise<void>;
   /** Capture the current frame as a PNG data URL (works in an opaque sandbox). */
   snapshotPng: () => Promise<string>;
@@ -43,6 +45,8 @@ export interface SandboxPreviewHandle {
 }
 
 interface SandboxPreviewProps {
+ workbench?:boolean;
+  onView?:(view:{az:number;el:number},spinning:boolean)=>void;
   html: string;
   format: RenderFormat;
   sceneName: string;
@@ -83,6 +87,7 @@ const WORLD_FINISHES: WorldFinish[] = ['miniature', 'pixel', 'halftone', 'bluepr
 const SWATCHES = ['#e0604b', '#5b4ae0', '#10b981', '#f59e0b', '#06b6d4', '#ec4899'];
 
 function SandboxPreviewInner({
+ workbench, onView,
   html,
   format,
   sceneName,
@@ -130,6 +135,9 @@ function SandboxPreviewInner({
   // mounts after the pick reopens at its authored angle.
   const cameraRef = useRef<CameraPick | null>(camera ?? null);
   cameraRef.current = camera ?? null;
+  const fromFrame=useRef<CameraPick|null>(null);
+  const handlers=useRef({onView,onCameraChange});
+  handlers.current={onView,onCameraChange};
   const accentColor = accent ?? accentState;
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Expanding the card means "show me the scene", not "show me a card on a bigger
@@ -202,6 +210,7 @@ function SandboxPreviewInner({
   // name wraps or a chip line hides), the width is fitted against the real layout:
   // set it, read how much the stage overflows or has spare, correct, repeat. Four
   // passes is plenty and the result needs no constants to stay correct.
+  const modelView = code?.includes('modelView: true');
   const cardSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -248,7 +257,7 @@ function SandboxPreviewInner({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [currentSize, isImmersive, stageHeight, stageWidth, format, sceneName, sceneLook.weather, sceneLook.timeOfDay]);
+  }, [modelView,currentSize, isImmersive, stageHeight, stageWidth, format, sceneName, sceneLook.weather, sceneLook.timeOfDay]);
 
   useEffect(() => {
     if (!menuOpen && !styleMenuOpen && !cameraMenuOpen && !sizeMenuOpen) return;
@@ -262,12 +271,8 @@ function SandboxPreviewInner({
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [menuOpen, styleMenuOpen, cameraMenuOpen, sizeMenuOpen]);
 
-  // Automatically launch the playable 3D tower stacking game while generating assets
-  useEffect(() => {
-    if (isGenerating) {
-      setShowPlayground(true);
-    }
-  }, [isGenerating]);
+  // The optional game must never cover a newly generated model.
+  useEffect(() => { if (!isGenerating) setShowPlayground(false); }, [isGenerating]);
 
   // Send message to iframe based on active format
   const sendMessage = (msg: Record<string, unknown>) => {
@@ -283,10 +288,20 @@ function SandboxPreviewInner({
 
   // Listen to messages from iframe
   useEffect(() => {
+    let initialized=false;
     const handleMessage = (e: MessageEvent) => {
       if (!e.data || e.source !== iframeRef.current?.contentWindow) return;
       const d = e.data;
 
+      if(d?.view && Number.isFinite(d.view.az) && Number.isFinite(d.view.el)){
+        const view={az:Math.round(((d.view.az%360)+360)%360)%360,el:Math.round(d.view.el)};
+        handlers.current.onView?.(view,!!d.spinning);
+        if(d.commit){
+          fromFrame.current=view;
+          handlers.current.onCameraChange?.(view);
+        }
+        return;
+      }
       // Bundle-side PNG capture: the frame answers even when it is opaque.
       if (d && d.png && typeof d.png.id === 'string') {
         const pending = pngPending.current.get(d.png.id);
@@ -311,7 +326,8 @@ function SandboxPreviewInner({
         if (Array.isArray(d.hot)) setHotList(d.hot);
       } else if (d.type === 'any3d-world') {
         if (typeof d.finish === 'string') setFinishState(d.finish as WorldFinish);
-        if (d.state === 'ready') {
+        if (d.state === 'ready' && !initialized) {
+          initialized=true;
           sendMessage({ look: lookRef.current });
           if (cameraRef.current) sendMessage({ camera: cameraRef.current });
         }
@@ -323,7 +339,7 @@ function SandboxPreviewInner({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [format]);
+  }, [format,html]);
 
   // Handle SVG theme change
   const handleThemeChange = (t: SVGTheme) => {
@@ -408,7 +424,7 @@ function SandboxPreviewInner({
 
   // A camera picked elsewhere (a stored session, a share link) is applied here.
   useEffect(() => {
-    if (!camera) return;
+    if (!camera||camera===fromFrame.current)return;
     sendMessage({ camera });
   }, [camera && JSON.stringify(camera)]);
 
@@ -531,6 +547,7 @@ function SandboxPreviewInner({
   };
 
   useImperativeHandle(ref, () => ({
+    send:sendMessage,downloadPng:handleSnapshotPng,
     exportGlb: handleExportGlb,
     snapshotPng: () => requestPng(2),
     recordTurntable: async (options) => {
@@ -553,6 +570,7 @@ function SandboxPreviewInner({
     },
   }));
 
+  if(workbench)return <iframe onLoad={()=>sendMessage({viewRequest:true})} ref={iframeRef} srcDoc={html} title="Any3d Sandbox" sandbox={untrusted?'allow-scripts':undefined} className="absolute inset-0 w-full h-full border-none block"/>;
   // Two presentations, one live iframe: only the surrounding CSS changes when
   // the size is switched, so the scene never reloads and keeps its pose.
   const motionLabel = isPaused ? 'Paused still' : 'Live loop';
@@ -993,7 +1011,7 @@ function SandboxPreviewInner({
         {isGenerating && !showPlayground && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-zinc-950/90 border border-indigo-500/40 text-indigo-200 text-xs shadow-2xl backdrop-blur-md animate-pulse">
             <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-            <span className="font-medium tracking-wide">Synthesizing Any3d Scene…</span>
+            <span className="font-medium tracking-wide">Generating 3D model…</span>
           </div>
         )}
 
@@ -1071,14 +1089,14 @@ function SandboxPreviewInner({
                   className="absolute inset-0 h-full w-full border-none block"
                 />
 
-                {currentSize === 'hero' || isImmersive ? null : (
+                {modelView || currentSize === 'hero' || isImmersive ? null : (
                   <span className="pointer-events-none absolute left-2.5 top-2.5 z-10 rounded-md border border-white/10 bg-black/35 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-white/70 backdrop-blur-sm">
                     Live embed
                   </span>
                 )}
               </div>
 
-              {currentSize === 'card' && !isImmersive && (
+              {!modelView && currentSize === 'card' && !isImmersive && (
                 <div className="shrink-0">
                   <LiveCardBody
                     sceneName={sceneName}

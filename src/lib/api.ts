@@ -21,14 +21,19 @@ export async function bundleCode(
   code: string,
   format: RenderFormat,
   look?: { timeOfDay: number; weather: 'clear' | 'rain' | 'snow' } | null,
-  camera?: CameraPick | null
+  camera?: CameraPick | null,
+  signal?: AbortSignal,
 ): Promise<{ html: string; sizeBytes: number }> {
   const res = await fetch('/api/bundle', {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, format, look, camera }),
   });
-  if (!res.ok) throw new Error('Bundle request failed');
+  if (!res.ok) {
+    const result=await res.json().catch(()=>null);
+    throw new Error(result?.error || 'Preview server unavailable ('+res.status+')');
+  }
   return res.json();
 }
 
@@ -64,6 +69,7 @@ export async function generateAny3d(config: GeneratorConfig): Promise<{
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: config.provider,
+        sourceCode: config.sourceCode,
         apiKey: config.apiKey,
         ollamaHost: config.ollamaHost,
         model,

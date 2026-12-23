@@ -1,8 +1,4 @@
-<div align="center">
-
-# Any3d — AI 3D Scene Studio on Your Machine
-
-**Describe complex places in natural language — from bustling metropolis cities and deep-water container docks to orbital rocket launchpads and automated agritech farms. Watch them build in real-time. Keep editing them conversationally. Export one self-contained HTML file that runs anywhere offline.**
+# Any3D
 
 [![React 19](https://img.shields.io/badge/React-19.0-61dafb?style=flat-square&logo=react)](https://react.dev/)
 [![Vite 6](https://img.shields.io/badge/Vite-6.0-646cff?style=flat-square&logo=vite)](https://vitejs.dev/)
@@ -12,119 +8,74 @@
 [![CI](https://github.com/Dostam-07/Any3d/actions/workflows/ci.yml/badge.svg)](https://github.com/Dostam-07/Any3d/actions/workflows/ci.yml)
 [![Showcase](https://github.com/Dostam-07/Any3d/actions/workflows/showcase.yml/badge.svg)](https://github.com/Dostam-07/Any3d/actions/workflows/showcase.yml)
 
-[Quick Start](#quick-start) • [Complex Scene Gallery](#complex-scene-gallery--prompt-cookbook) • [Three Render Engines](#three-render-engines) • [Web Presentation Sizes](#web-presentation-sizes-hero-vs-card) • [Inside-Out Showcase](#inside-out-showcase-hero-and-card) • [Atmosphere & Look](#atmosphere--lighting-scrubber) • [Visual Research](#web-visual-grounding) • [Exports](#export-suite) • [Docs](#documentation)
+**Describe a scene, explore it from any angle, and export it for the web.** Any3D runs on your machine. Build a model from a prompt, refine it in chat, and keep earlier versions in your browser.
 
-</div>
+[Quick start](#quick-start) · [Camera controls](#camera-and-rotation) · [Project history](#project-history) · [AI providers](#connect-an-ai-provider) · [Renderers](#three-render-engines) · [Exports](#export-suite)
 
-<br />
+![Any3D Create page with a live robot preview, prompt editor, style choices and sample models](docs/assets/home.png)
 
-<p align="center">
-  <img src="docs/assets/home.png" alt="Any3d home screen with the prompt composer and six curated presets running live" width="100%" />
-</p>
+## See it in motion
 
-Any3d is an open-source, local-first **text-to-3D scene creative studio**. It transforms descriptive prompts into interactive, animated, miniature 3D worlds. Whether you need a dense cyberpunk city grid, an industrial shipping dock with operating gantry cranes, a heavy-lift rocket launch facility, or an automated crop farm with GPS combines, Any3d generates complete procedural geometry, lighting, materials, and motion loops.
+<table>
+  <tr>
+    <td width="33%"><img src="docs/assets/turntable.gif" alt="A white robot with orange headphones makes one complete turn around its vertical axis" /></td>
+    <td width="33%"><img src="docs/assets/rally.gif" alt="Two badminton players swing their rackets as a shuttlecock crosses the net" /></td>
+    <td width="33%"><img src="docs/assets/departure.gif" alt="A rocket ignites its engine and accelerates away from the space station" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>360° turntable</strong><br />Mini bot with Auto rotate</td>
+    <td align="center"><strong>Badminton rally</strong><br />“People playing badminton”</td>
+    <td align="center"><strong>Station departure</strong><br />“A rocket leaving the space station for the orbit”</td>
+  </tr>
+</table>
 
-Every scene is fully editable in real-time chat, responsive across desktops and phones, grounded in real-world visual references, and exports into a single standalone HTML file with zero runtime dependencies.
+These GIFs come from the 3D renderer. The robot turns in place. In the other two scenes, the camera stays still while the players and the rocket move.
 
----
+## Make your first scene
 
-## Highlights
+1. Enter **Two blue chairs beside a wooden table** on the Create page and select **Generate model**.
+2. In the project chat, send **Paint the chairs purple**. The edited model appears in the preview and the original stays in **Versions**.
+3. Switch between **3D**, **SVG**, and **Pixel** to compare styles. Open **Export** to save the scene as an offline HTML file, capture a PNG, or download a GLB from the 3D view.
 
-| Feature | Description |
-|---|---|
-| **Complex Prompt to 3D Scene** | Natural language compiles directly into intricate multi-object dioramas — skyscrapers, cargo cranes, launch gantries, articulated vehicles, and synchronized animation loops. |
-| **Conversational Editing** | Follow-up prompts refine *the current live scene*: "add an elevated monorail between the towers", "make the rocket engines vent vapor", "add a combine harvester to the crop field". |
-| **Three Render Engines** | Choose from **SVG Vector** (clean architectural lines), **Three.js Worlds 3D** (ambient-occluded WebGL dioramas), and **Pixel Art** (nostalgic 320×240 software rasterizer). |
-| **Web Presentation Modes** | Calibrated output formats: **Hero (16:9)** for wide landing page banners, and **Card (4:3)** for compact website UI components. |
-| **Authentic Visual Grounding** | Automated background photographic research via Wikipedia Commons extracts authentic real-world engineering details, materials, and architectural scales — never mock or fake data. |
-| **Live Atmosphere Scrubber** | Real-time lighting control (Dawn, Noon, Dusk, Night, Golden Hour, Blue Hour) and dynamic weather (Clear, Rain, Snow). |
-| **AnyStack 3D Arcade** | Integrated 3D tower-stacking physics minigame built directly into the studio to enjoy while scenes build. |
-| **Offline-First & Privacy** | Run 100% locally with **Ollama** on your GPU/CPU, or connect **Google Gemini** for high-speed cloud generation. |
-| **Deterministic Validation** | Multi-point automated inspection: structural clock purity, ground pedestal bounds, pointer hover/picking hooks, and prompt fidelity scoring. |
-| **One-File Offline Export** | Download a single `.html` file with the runtime inlined — open it on an airplane with no internet connection. |
+![Project editor with two saved versions and a preview of the recolored chairs beside a wooden table](docs/assets/project-chat.png)
 
----
+## Camera and rotation
 
-## Workspace Layout
+Drag across the preview to orbit. Open **Camera** in the bottom toolbar for **Front**, **Back**, **Left**, **Right**, **Top**, or **Default**. The Orbit and Tilt sliders let you fine-tune the angle in degrees.
 
-Starting a project opens its dedicated studio workspace (`#/project/<id>`) pairing the conversational chat assistant on the left with the interactive live 3D viewport on the right.
+| Control | What it does |
+| --- | --- |
+| **Auto rotate** | Turns the 3D scene around its vertical axis. SVG and Pixel show a rotating view of the scene. Select it again to stop. |
+| **Pause** | Freezes the scene animation so you can inspect a pose while rotating the view. |
+| **Reset camera** | Stops rotation and restores the original angle and framing. |
+| **Scroll** or **− / +** | Zooms the 3D preview out or in. |
+| **Scene** | Opens the lighting, presentation and renderer settings. |
 
-<p align="center">
-  <img src="docs/assets/project-chat.png" alt="Any3d project page: a conversation about an industrial shipping harbour on the left, the rendered 3D scene and version badges on the right" width="100%" />
-</p>
+HTML exports and share links keep your selected camera angle. Auto rotate runs in the preview. To save a full turn as an animation, open **Export** and choose a video or GIF clip.
 
----
+![Badminton court open in Any3D with the camera panel showing six views and the Orbit and Tilt sliders](docs/assets/camera-controls.png)
 
-## Complex Scene Gallery & Prompt Cookbook
+## Project history
 
-Any3d is built to handle rich, multi-layered environments with dozens of interacting elements. Here are ready-to-build scenes and prompts across complex industrial, urban, aerospace, and agricultural settings:
+Open **History** from Create or a project to search titles and prompts. **Versions** lets you restore an earlier model or compare its code. **Regenerate** runs an earlier prompt again and saves the result as another version.
 
-### 🚢 Deep-Water Industrial Container Dock & Shipping Harbour
+![Searchable project history with saved models and version counts](docs/assets/history.png)
 
-<p align="center">
-  <img src="docs/assets/scene-dock.png" alt="Deep-Water Industrial Container Dock with Freighter and Gantry Cranes" width="100%" />
-</p>
+Projects are stored in the current browser profile. Export a standalone HTML file to keep a copy outside the browser. Clearing site data removes local history.
 
-```text
-A sprawling deep-water maritime shipping container terminal: a massive container freighter docked along a concrete quay, rail-mounted gantry cranes actively lifting colored shipping containers, transport trucks queueing in striped transit lanes, stacks of modular cargo crates, a harbor tugboat with water spray escort, and animated ocean waves with channel buoys.
+<details>
+<summary>Rebuild the README images and GIFs</summary>
+
+Install the project dependencies, then run `npx playwright install chromium`. Run `npm run dev` in one terminal. In another, run the following commands.
+
+```sh
+npm run readme:images
+npm run readme:gifs
 ```
-- **Key Props**: Container freighter hull with cargo stacks, motorized gantry cranes with moving trolleys, terminal trucks, harbor tugboat with oscillating wake, navigation buoys.
-- **Interactions**: Hover over container stacks to read TEU inventory; click gantry crane to lower spreader.
 
----
+The screenshot script uses a fresh browser profile and checks camera presets, dragging, rotation and reset. The GIF script samples the standalone 3D scenes at fixed intervals and works without the dev server. Both write to `docs/assets/`.
 
-### 🚀 Orbital Rocket Ship & Spaceport Launchpad
-
-<p align="center">
-  <img src="docs/assets/scene-launchpad.png" alt="Orbital Rocket Launchpad with Hydraulic Gantry Arms and Telemetry Bunker" width="100%" />
-</p>
-
-```text
-A nocturnal orbital rocket launch facility at T-minus 10 seconds: a massive multi-stage heavy-lift rocket on a concrete launch pedestal, articulated hydraulic gantry tower arms swinging away, billowing white cryogenic LOX vapor clouds venting from booster valves, flame trench deflector channels, parabolic telemetry satellite dishes rotating on bunker roofs, and perimeter floodlights piercing the dark sky.
-```
-- **Key Props**: Multi-stage rocket booster with interstage fairings, launch umbilical tower, swinging service arms, cryogenic vapor particle emitters, tracking radar dishes, bunker telemetry array.
-- **Interactions**: Tap launchpad to trigger countdown exhaust smoke; hover over telemetry dish to see orbital angle.
-
----
-
-### 🌾 Automated Agritech Farm & Terraced Crop Estate
-
-<p align="center">
-  <img src="docs/assets/scene-farm.png" alt="Automated Agritech Farm with Crop Fields, Windmill, and Barn" width="100%" />
-</p>
-
-```text
-A sprawling high-tech automated agricultural farm estate: expansive golden wheat fields and geometric hydroponic greenhouse domes, autonomous GPS-guided combine harvesters cutting crop swaths with rotating reel headers, corrugated steel grain elevator silos with conveyor chutes, solar tracking photovoltaic arrays, a turning aeration windmill, and an irrigation canal network with overflow sluice gates.
-```
-- **Key Props**: Crop field swaths, automated combines with rotating cutters, hydroponic glass geodesic domes, cylindrical grain silos, tracking solar panels, lattice windmill with spinning sails.
-- **Interactions**: Hover over combine harvester to read crop yield metrics; click windmill to toggle rotation speed.
-
----
-
-### 🏙️ Metropolis City Grid & Urban Architecture
-
-<p align="center">
-  <img src="docs/assets/scene-city.png" alt="Metropolis City Center with Multi-Tier Buildings and Transit" width="100%" />
-</p>
-
-```text
-A dense multi-level urban city center at twilight: towering brutalist skyscrapers with illuminated window grids, glass-enclosed skybridges linking high-rises, an elevated monorail train cruising on curved tracks, multi-lane asphalt highway carrying autonomous commuter pods, glowing holographic billboard advertisements, neon cafes with steam rising, and reflective street pavement.
-```
-- **Key Props**: Skyscraper cluster, skybridges, monorail with loop motion, neon billboards, highway with moving car pods, pedestrian overpasses.
-- **Interactions**: Hover over skybridge reveals structural read-out; click monorail to toggle transit speed.
-
----
-
-### 🔬 High-Altitude Observatory & Regional Airport
-
-<p align="center">
-  <img src="docs/assets/scene-observatory.png" alt="High-Altitude Mountain Summit Astronomical Observatory" width="48%" />
-  &nbsp;
-  <img src="docs/assets/scene-airport.png" alt="Regional Airport Terminal with Aircraft Taxiing" width="48%" />
-</p>
-
-- **Astronomical Observatory**: Dual rotating silver domes with open aperture slits pointing reflecting telescopes toward the stars, satellite telemetry dish arrays, and cliffside funicular tramway.
-- **Airport Hub**: Modern terminal building with jet bridges, taxiways with directional striping, twin-engine passenger aircraft taxiing, and a rotating 360-degree airport radar beacon tower.
+</details>
 
 ---
 
@@ -151,7 +102,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. Type a scene prompt, hit **Enter**, and watch your scene construct itself.
+Open [Any3D](http://localhost:5173/) and choose **Generate model** to start a project.
 
 ### Production Build
 
@@ -164,7 +115,9 @@ npm start         # Serves static assets + Express API from port 3001
 
 ## Connect an AI Provider
 
-Any3d supports dual AI providers, switchable at any time from the top header:
+Choose an **AI model** on the Create page. Common objects and simple compositions use local geometry and update as you type. For other prompts, press **Generate model** to request a new assembly from the selected provider. Small models can miss details or misplace parts. The output is a stylized approximation made from solid shapes.
+
+The 3D engine also supports animated racket rallies, rocket launches and departures, simple character actions and object motion. Unknown objects use the provider to describe their components. With explicit relationships such as “beside” or “behind”, unfamiliar objects can be built separately, which can take longer on CPU. Component checks reject some incomplete replies. They cannot guarantee a visual match or handle every activity.
 
 ### 1. Ollama (100% Private & Local)
 
@@ -181,13 +134,23 @@ Any3d automatically enumerates installed Ollama models in the toolbar dropdown.
 
 1. Get a free API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
 2. Click **Settings** (or the model badge in the toolbar) and paste your key.
-3. The key is securely stored in your browser's `localStorage` and never shared externally.
+3. The browser stores the key in `localStorage`. When using Gemini, the app sends the request through the Any3D server to Google.
 
 ### 3. Deterministic Procedural Fallback
 
-No internet and no LLM installed? Any3d includes an offline procedural generator that crafts valid geometric scenes immediately without an AI model.
+Without a model, the local builder supports a limited vocabulary of shapes, objects, and environments. A request it cannot represent will show a connection or generation error. A local scene approximation is labeled in chat.
 
 ---
+
+## Preset gallery
+
+Open **Presets** on the homepage to explore the built-in scenes. These six examples use the bundled artwork.
+
+| Harbour | Launchpad | Farm |
+| --- | --- | --- |
+| ![Harbour](docs/assets/scene-dock.png) | ![Launchpad](docs/assets/scene-launchpad.png) | ![Farm](docs/assets/scene-farm.png) |
+| **Town** | **Observatory** | **Airport** |
+| ![Town](docs/assets/scene-city.png) | ![Observatory](docs/assets/scene-observatory.png) | ![Airport](docs/assets/scene-airport.png) |
 
 ## Three Render Engines
 
@@ -225,17 +188,13 @@ Any3d generates 3D scenes tailored to their real-world placement on the web:
 | **Web Hero Section** | **16:9 Widescreen** | Panoramic boulevard bounds (`20.0 × 11.2`), wide camera frustum (`1.35×`), spacious multi-prop layout | Full-width landing page headers, sprawling city skylines, shipping docks |
 | **Website Feature Card** | **4:3 Component** | Tight diorama bounds (`13.0 × 9.6`), focused component framing (`1.02×`), central pedestal emphasis | Feature cards, bento grids, standalone rocket launchpad pedestals |
 
-Switch between **Hero** and **Card** with one click in the stage toolbar to see the stage and camera bounds adapt dynamically. In **Card** the scene owns the stage outright: the look controls live in a strip under the card (so the toolbar drops its copies of look and play), and there is no demo band above it — the scene is fitted against the real layout instead.
+Open **Scene → Presentation** in the project toolbar to choose **Card** or **Hero**.
 
 ---
 
 ## Inside-Out Showcase: Hero and Card
 
-Twelve captures taken straight from the running studio with `node scripts/showcase.mjs` — no retouching, no mock layout:
-
-- **Six hero sections** (the scene, edge to edge — no nav bar, no headline card, no scrims: the exported hero page carries none of those, so the preview shows exactly the file) and **six card sections** (one live 4:3 card, as large as the stage height allows, with the look controls as a thin strip under it). The scene is the only subject of the frame: nothing in the card presentation competes with it. The card is sized by fitting the real layout — set the width, read how much the stage overflows or has spare, correct — so no assumed header or caption height can drift. The export lives once, in the stage toolbar next to the PNG snapshot; it used to be a third card called *Ship this scene*, which only repeated the download the project header already offers.
-- Each presentation mixes **four presets** with **two prompt-only scenes that are not in the preset library** (night market, glacier lighthouse, rooftop greenhouse, coral nursery). Those four were typed as prompts and generated end to end, which is how the framing and coverage bugs below were caught.
-- Two hero banners are looping GIFs because their motion is the point: crane travel on the harbour, lantern sway in the night market. Everything else is a still.
+The following gallery shows exported scenes in wide and compact layouts, including presets and examples from the procedural scene builder.
 
 <h3 align="center">Hero Sections — 6 scenes</h3>
 
@@ -346,7 +305,7 @@ The two prompt-only worlds per presentation were sent through the same `POST /ap
 | The pixel kernel had no contract test at all: `P.snap` and `P.wind` only exist after the first render, so a scene calling them from `build` silently got a no-op and plain `P.wave`, and nothing would have noticed if any of the 24 documented `P` entries stopped drawing. | Documented the timing, and added `scripts/verify-pixel-api.mjs`: it calls every `P` entry with sane and with non-finite arguments, rasterises both scenes and fails on a missing call, a throw, an empty frame or non-finite stats. |
 | A non-numeric `seg` on `D.cyl` (or a NaN extent on any SVG primitive) threw inside the painter and blanked the whole figure, with no clue in the markup. | Every `D` primitive coerces sizes, positions and segment counts; `scripts/verify-svg-api.mjs` calls all 23 primitives and 10 motion helpers from the kernel header and fails if a bad argument throws or leaves `NaN` in the SVG. |
 | The documented `segments` argument on `W.cylinder` was silently dropped in both call shapes, so presets asking for 10, 16, 20 or 32 segments (the pottery wheel, its pots and cans) all rendered at 8. | Both shapes read the argument again (`scripts/verify-worlds-api.mjs` asserts it), and every documented primitive is now called in CI with sane and with non-finite arguments. |
-| The camera menu (isometric / top / front / side) changed its own label and nothing else: the world bench dropped `camera` messages too, and the SVG runtime had no runtime camera at all. | Worlds accept `{ az, el, dist }` and refit; SVG gained `ctx.setCamera` that sets the rest angle and refits the frustum; *Isometric View* restores each scene's authored angle; the control is hidden for the pixel engine, which has no camera. Guarded by three checks (`world camera presets apply`, `svg camera presets apply`, `camera hidden for the 2D engines`). |
+| Camera controls previously worked inconsistently across renderers. | 3D, SVG and Pixel now support camera presets, manual orbit and automatic rotation. Run `npm run readme:images` to check these actions in all three renderers. |
 | Reopening a project — a reload, a link opened on a phone — restored the transcript and the 121-line scene but never rebuilt the bundle, because the bundled html lives in memory only and the deep-link effect skipped out as soon as the session was already current. The preview pane insisted "your scene will appear here as soon as the first generation finishes" above a valid scene, and every capture action was disabled. | The deep-link effect now rebuilds the bundle whenever the page has code but nothing to show for it, while leaving a live session's frame alone. `verify-storyboard.mjs` opens the same scene on a 414×900 phone and fails without the fix (no iframe, empty preview). |
 | The capture chips (Clip, Storyboard) collapse below `md`, and the narrow-screen actions menu only offered theme, settings, seed, compare and GLB — so a phone had no way to record a clip or build a sheet. | Both controls render a full-width `variant="menu"` row inside that menu, and `verify-storyboard.mjs` builds a sheet from the phone menu (20 checks). |
 | Light mode kept black holes: the workspace toolbar, the card tiles and the card stage gradient stayed near-black under a light page. The surface classes are written with opacity suffixes (`bg-[#0c0e17]/95`, `bg-zinc-950/90`) and the light-theme remap enumerated exact classes, so anything with an unlisted opacity matched nothing; the stage gradient's stops (`via-[#0a0c13]`) were not backgrounds at all. | The remap now matches on a substring, covers every dark hex family in the app, and drops the gradient in light mode. `verify:showcase` walks the DOM in light mode and fails on any near-black surface bigger than a chip — reading colours through a canvas, because Tailwind resolves opacity-modified colours to `oklab()` and an `rgb()` regex silently skipped exactly the surfaces that were still black. |
@@ -355,7 +314,7 @@ The two prompt-only worlds per presentation were sent through the same `POST /ap
 | The card presentation carried a third card, *Ship this scene*, with its own Export HTML button, a copy button and a peek at the source — all of it repeating the download the project header already offers, and the hub stage had no export button of its own. | The card is gone. The export lives once, as an `HTML` chip in the stage toolbar next to `PNG`, so both the hub and the project page reach the same action; the card grid is two tiles, and `verify:showcase` fails if an export panel reappears inside the card stage. |
 | The storyboard was only reachable from the studio hub's stage toolbar, so a user working in a project — where every other capture action lives — had no way to make a sheet. | The control sits in the project page header next to the clip button, and `verify-storyboard.mjs` now runs the whole flow there (20 checks, desktop and phone) while still asserting the hub entry survives. |
 | The storyboard sheet ignored the frame the user set up: it always drew the same four angles whatever the presentation or the camera pick, and it rasterised whichever `<svg>` the stage held first — a stale mount — so tiles could repeat a neighbour instead of showing their own angle. | Tiles mount at the chosen presentation size, `storyboardAngles` leads with the user's own angle when they picked one (`Your angle · Turned left · Turned right · Lower/Higher angle`), each tile is rasterised from the mount it just made, and the burned-in labels name the angles that were actually rendered. Guarded by `scripts/test-storyboard.ts` (16 checks in `npm test`) and `scripts/verify-storyboard.mjs` (20 checks in CI). |
-| The camera pick was studio-only: the menu moved the live stage, but the exported file reopened at the angle the scene was authored for, and a share link forgot it entirely. | The pick is lifted to the app (`CameraPick` in `src/lib/camera.ts`), rides `POST /api/bundle` into the file (`window.__any3dCamera` for SVG, `initialCamera` for worlds) and into `ScenePayload.camera`, and a pick that cannot be applied is dropped instead of reaching `setCamera`. Guarded by `scripts/verify-export-camera.mjs` (11 checks) and three payload round-trip assertions. |
+| Exported HTML and shared scenes used to lose the selected camera angle. | The app stores the selected angle in `ScenePayload.camera` and includes it in the exported file. Run `npm run verify:camera` to compare the rendered exports for each engine. |
 | A project opened cold — a refresh, a bookmark, a link on another machine — restored the transcript and the code but not the frame, because the bundled html lives in memory only. The regression was only guarded from inside the storyboard suite, so a change to the deep-link effect could have broken the plain reload unnoticed. | `scripts/verify-reload.mjs` (5 checks, wired into CI) loads a preset, reloads the project URL and asserts a live frame with the scene drawn in it, no empty-state copy, and enabled capture actions. Mutation-tested: restoring `if (false && !currentBundledHtml …)` produces 0 iframes and the empty-state text. |
 | The home page's "Curated Inspirations" were six written prompts with nothing to look at — a scene generator whose landing page showed no scenes — and clicking a card did nothing at all, because the preview frame inside it swallowed the click. | The grid shows six real presets, each bundling and running on the card, loaded only when scrolled into view. The frames are `pointer-events-none` by default so the card gets the click (`interactive` opts back in), the arrow rode onto the picture to give the title its width, and every card carries the same single meta line so the rows keep one height. `verify:showcase` asserts the six cards draw scenes, share one height, fit their titles, and that one opens a project. |
 | A world is framed from the `bounds` box it *declares*, not from the geometry it builds — and those declarations had drifted. The humanoid composer framed `±3.5 × −0.6…3.6` around a slab that only reaches `±3.3 × 2.8`, so a character stood small in the middle of its own banner; the abstract gimbal declared nearly twice its real size and filled a fifth of the frame; five other composers built past their own box (`city` reached y 10.1 above a declared 9), which the camera answered by cropping. | The humanoid box is measured (`±3.4 × −0.55…2.9`), the gimbal box is measured (`±1.9 × 3.05`), and the runtime now frames the **union** of the declared motion envelope and the geometry actually built, so a declaration can add air but can never cut the top off a scene. `npm run verify:bounds` mounts twelve procedural worlds, measures each silhouette against a committed baseline and fails on a scene that shrank or touches the frame edge (mutation-tested both ways: the old humanoid box reads 49%/47% vs the recorded 58%/55%; a 0.62× framing multiplier trips the clipping check). All twelve stills were re-shot; fidelity is back to 9/9. |
@@ -424,10 +383,7 @@ Control scene lighting, sun elevation, shadows, and weather in real time:
 
 ## Web Visual Grounding
 
-When you prompt a complex scene — such as *"an industrial deep-water container dock with a cargo ship and gantry cranes"* or *"an automated agritech farm with combines and grain silos"* — Any3d performs automated background visual research on Wikimedia Commons.
-
-- **Authentic Photographic Studies**: Gathers real photographs of the exact subjects requested (real container gantry crane truss geometry, real ship draft waterlines, real combine harvester cutting reels).
-- **No Mock or Fake Data**: Never uses generic placeholders or hallucinated geometries. Real-world proportions, color palettes, and architectural scales directly ground the scene generator.
+Local generation skips web search. API callers can request reference lookup by setting `webResearch` to `true` in `POST /api/generate`. This sends the search terms to an external service. The generator uses reference titles as text hints.
 
 ---
 
@@ -439,7 +395,7 @@ Waiting for a model generation or want to take a creative break? Click **AnyStac
 
 ## Deterministic Validation & Inspector
 
-Every generated scene passes an automated quality harness before rendering:
+The inspector reports structural checks. Custom part-based models use geometry and format checks. The older environment keyword checks apply to procedural scenes. A valid report does not guarantee visual accuracy.
 
 <p align="center">
   <img src="docs/assets/inspector.png" alt="Any3d validation drawer listing structural checks and prompt fidelity for the current scene" width="100%" />
@@ -484,15 +440,12 @@ Any3d is built to deliver assets ready for production deployment:
 
 ## Mobile Responsive Design
 
-Any3d is built mobile-first and fully responsive across smartphones and tablets. The studio interface dynamically adapts for touch-first screens:
-
-- **Mobile Home Studio**: The prompt capsule, engine selectors, aspect ratio switches, and the live preset grid stack into an ergonomic single-column view with touch-friendly controls.
-- **Mobile Project Studio**: The conversation assistant and interactive 3D viewport stack vertically with progressive disclosure menus for camera presets, lighting scrubbers, and live preview tabs.
+On a phone the preview sits above chat. Tap the orbit icon to change angles, or expand the preview to inspect a model in more detail.
 
 <p align="center">
-  <img src="docs/assets/mobile-home.png" alt="Any3d on mobile: home prompt composer and live preset grid" width="45%" />
+  <img src="docs/assets/mobile-home.png" alt="Any3D on a phone with the live miniature robot above the prompt composer" width="45%" />
   &nbsp; &nbsp;
-  <img src="docs/assets/mobile-project.png" alt="Any3d on mobile: stacked project view with live 3D diorama and conversational editor" width="45%" />
+  <img src="docs/assets/mobile-project.png" alt="Mobile project view of the rocket departing the space station above the chat panel" width="45%" />
 </p>
 
 ---
@@ -505,7 +458,7 @@ Any3d is built mobile-first and fully responsive across smartphones and tablets.
 | `Ctrl/⌘ + K` | Open the Preset Scene Gallery |
 | `Ctrl/⌘ + J` | Toggle the conversational chat drawer |
 | `Ctrl/⌘ + I` | Open the Scene Validation Inspector |
-| `Ctrl/⌘ + B` | Toggle the project sidebar |
+| `Ctrl/⌘ + B` | Toggle project history |
 | `Enter` | Send generation / edit prompt |
 | `Shift + Enter` | Insert new line in prompt composer |
 

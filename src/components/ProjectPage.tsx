@@ -1,23 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, LockOpen } from 'lucide-react';
-import { drawSurprise } from '../lib/surprise-deck';
 import {
-  ArrowLeft,
+  Lock,
+  LockOpen,
+  ChevronDown,
+  RefreshCw,
+  Dice5,
+  History,
+  Plus,
+  Minus,
+  MessageSquare,
+  Scan,
+  Orbit,
+  Rotate3D,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  ArrowUp,
+  Cpu,
+  SlidersHorizontal,
   Sparkles,
-  Send,
-  Bot,
   Loader2,
   Code2,
   Eye,
   Download,
   Box,
   Wand2,
-  ShieldCheck,
   AlertTriangle,
-  ChevronRight,
   Layers,
   RotateCcw,
-  PanelLeftClose,
   Share2,
   Copy,
   Check,
@@ -26,14 +37,25 @@ import {
   GitCompare,
   Sun,
   Moon,
-  PanelLeft,
-  EllipsisVertical,
   Settings2,
   Pencil,
   Image as ImageIcon,
-  Search,
 } from 'lucide-react';
-import { ChatMessage, OllamaModelInfo, PresetScene, RenderFormat, SVGTheme, WorldFinish, WebPresentationSize } from '../types';
+import { drawSurprise } from '../lib/surprise-deck';
+import { unwrapCorePrompt } from '../../server/engine/semantics.js';
+import { Wordmark } from './Homepage';
+import { LookScrubber } from './LookScrubber';
+import { CAMERA_PRESETS, cameraLabel, type CameraPreset } from '../lib/camera';
+import './project.css';
+import {
+  ChatMessage,
+  OllamaModelInfo,
+  PresetScene,
+  RenderFormat,
+  SVGTheme,
+  WorldFinish,
+  WebPresentationSize,
+} from '../types';
 import { SandboxPreview, SandboxPreviewHandle } from './SandboxPreview';
 import { ClipControl } from './ClipControl';
 import { StoryboardControl } from './StoryboardControl';
@@ -115,47 +137,7 @@ interface ProjectPageProps {
   onSizeChange?: (s: WebPresentationSize) => void;
 }
 
-const ENGINE_META: Record<RenderFormat, { label: string; blurb: string }> = {
-  svg: { label: 'SVG Vector', blurb: 'Crisp isometric vector scene' },
-  worlds: { label: 'Three.js', blurb: 'Narrative miniature 3D world' },
-  pixel: { label: 'Pixel Art', blurb: '320×240 pixel micro-scene' },
-};
-
-const STARTERS: Record<RenderFormat, { title: string; prompt: string }[]> = {
-  svg: [
-    { title: 'Coffee cart', prompt: 'A retro coffee cart on a street corner with a barista pulling shots and a cat on a chair' },
-    { title: 'Harbour quay', prompt: 'A busy container harbour quay with a gantry crane lifting cargo' },
-    { title: 'Lighthouse', prompt: 'A seaside lighthouse island with breathing waves and a docking boat' },
-  ],
-  worlds: [
-    { title: 'Bakery morning', prompt: 'A morning bakery with a baker rolling dough on a flour-dusted bench' },
-    { title: 'Flower stall', prompt: 'A florist arranging vibrant bouquets in a flower stall' },
-    { title: 'Juggler', prompt: 'A street juggler performing a 3-ball cascade in rhythm' },
-  ],
-  pixel: [
-    { title: 'Wet cobblestone', prompt: 'A flower stall on wet cobblestone with buckets of tulips and an awning' },
-    { title: 'Fishing pier', prompt: 'An old wooden fishing pier with drying nets and a gull on a bollard' },
-    { title: 'Allotment', prompt: 'A peaceful riverside allotment with raised vegetable patches and shed' },
-  ],
-};
-
-const SvgIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <polygon points="12 3 17 11 7 11" />
-    <rect x="4" y="14" width="7" height="7" rx="1" />
-    <circle cx="17.5" cy="17.5" r="3.5" />
-  </svg>
-);
-
-const PixelIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
-  </svg>
-);
-
 export const ProjectPage: React.FC<ProjectPageProps> = ({
-  projectId,
   title,
   messages,
   isProcessing,
@@ -184,8 +166,6 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
   onLookChange,
   camera,
   onCameraChange,
-  presets = [],
-  onRemixPreset,
   onSendMessage,
   onRestoreVersion,
   onEnhance,
@@ -196,13 +176,11 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
   onExportGlb,
   onBackHome,
   onRenameProject,
-  onOpenStudio,
   onRefreshPreview,
   onResetCode,
   previewRef,
   colorMode,
   onToggleTheme,
-  isSidebarOpen,
   onToggleSidebar,
   size,
   onSizeChange,
@@ -269,11 +247,7 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
       // Prefer the user's own description over a command or a preset load.
       const prompt = [...messages]
         .reverse()
-        .find(
-          (m) =>
-            m.role === 'user' &&
-            !/^\s*(\/|Load preset:)/i.test(m.content)
-        )?.content;
+        .find((m) => m.role === 'user' && !/^\s*(\/|Load preset:)/i.test(m.content))?.content;
       const encoded = await encodeScene(
         {
           v: SCENE_PAYLOAD_VERSION,
@@ -285,7 +259,7 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
           look,
           camera: camera ?? undefined,
         },
-        { compact: true }
+        { compact: true },
       );
       setShareUrl(sceneShareUrl(encoded));
     } catch (err: any) {
@@ -332,6 +306,7 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
     }
   };
 
+  const [versions, setVersions] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -353,19 +328,15 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
     };
   }, [mobileMenuOpen]);
 
-  const versionCount = useMemo(
-    () => messages.filter((m) => m.role === 'assistant' && m.version).length,
-    [messages]
-  );
   const codeVersions = useMemo(
     () => messages.filter((m) => m.role === 'assistant' && m.codeSnapshot),
-    [messages]
+    [messages],
   );
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, isProcessing]);
+  }, [messages.length, isProcessing, versions]);
 
   // Auto-grow the composer up to ~7 lines.
   useEffect(() => {
@@ -393,662 +364,707 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
     }
   };
 
-  const isEmpty = messages.length === 0;
-
+  const [controls, setControls] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const [view, setView] = useState({ az: 24, el: 15 });
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const [restored, setRestored] = useState<ChatMessage>();
+  const active =
+    restored && restored.codeSnapshot === code && codeVersions.includes(restored)
+      ? restored
+      : [...codeVersions].reverse().find((m) => m.codeSnapshot === code);
+  useEffect(() => {
+    setRestored(undefined);
+  }, [messages.length]);
+  const send = (message: Record<string, unknown>) => previewRef.current?.send(message);
+  const busy = isProcessing || isBundling;
+  const downloadReady = !!html && !busy && !!code;
+  const action = (fn: () => void) => () => {
+    setMobileMenuOpen(false);
+    fn();
+  };
+  const setCamera = (pick: CameraPick) => {
+    if ('az' in pick) setView(pick);
+    setSpinning(false);
+    onCameraChange?.(pick);
+    send({ camera: pick });
+  };
+  const toggleSpin = () => {
+    send({ spin: !spinning });
+    setSpinning(!spinning);
+  };
+  const restore = (m: ChatMessage) => {
+    setRestored(m);
+    onRestoreVersion(m);
+    setStage('preview');
+  };
+  const regenerate = (value: string) => {
+    setVersions(false);
+    setStage('preview');
+    void onSendMessage('/' + format + ' ' + value.replace(/^\/(?:worlds|pixel|svg)\s+/i, ''));
+  };
+  const promptFor = (m: ChatMessage) =>
+    [...messages.slice(0, messages.indexOf(m))]
+      .reverse()
+      .find((row) => row.role === 'user')
+      ?.content.replace(/^\/(?:worlds|svg|pixel)\s+/i, '');
+  const toolsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setPaused(false);
+    setSpinning(false);
+    setCameraOpen(false);
+    setSpeed(1);
+  }, [html]);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setControls(false);
+        setCameraOpen(false);
+        setExpanded(false);
+      }
+    };
+    const outside = (e: PointerEvent) => {
+      if (
+        !(e.target as Element)?.closest?.('[data-any3d-panel]') &&
+        !toolsRef.current?.contains(e.target as Node)
+      ) {
+        setControls(false);
+        setCameraOpen(false);
+      }
+    };
+    document.addEventListener('keydown', close);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, []);
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#090b11]">
-      {/* Project top bar */}
-      <div className="h-12 px-3 sm:px-4 border-b border-white/[0.08] bg-[#0c0e17] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="project-shell bench">
+      <div className="project-head">
+        <button aria-label="Back to home" onClick={onBackHome}>
+          <Wordmark />
+        </button>
+        <span className="separator" />
+        {isEditingTitle ? (
+          <input
+            ref={titleInputRef}
+            className="project-name"
+            aria-label="Project title"
+            value={titleDraft}
+            maxLength={100}
+            autoFocus
+            onBlur={saveRename}
+            onChange={(e) => setTitleDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveRename();
+              if (e.key === 'Escape') setIsEditingTitle(false);
+            }}
+          />
+        ) : (
           <button
-            type="button"
-            onClick={onToggleSidebar}
-            aria-label={isSidebarOpen ? 'Close navigation' : 'Open navigation'}
-            title={isSidebarOpen ? 'Close navigation' : 'Open navigation'}
-            aria-expanded={isSidebarOpen}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-zinc-400 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
-          >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onBackHome}
-            title="Back to Home"
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="flex items-center gap-2 min-w-0">
-            {isEditingTitle ? (
-              <input
-                ref={titleInputRef}
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={saveRename}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveRename();
-                  if (e.key === 'Escape') setIsEditingTitle(false);
-                }}
-                className="text-xs font-semibold text-white bg-black/60 border border-indigo-500/60 rounded px-1.5 py-0.5 outline-none max-w-[200px]"
-              />
-            ) : (
-              <div
-                onClick={startRename}
-                title="Click to rename project"
-                className="group flex items-center gap-1.5 cursor-pointer min-w-0 hover:bg-white/[0.04] px-1.5 py-0.5 -mx-1.5 rounded-lg transition"
-              >
-                <span className="text-xs font-semibold text-zinc-100 group-hover:text-white truncate max-w-[180px] sm:max-w-[240px] transition">
-                  {title || 'Untitled project'}
-                </span>
-                <Pencil className="w-2.5 h-2.5 text-zinc-500 group-hover:text-zinc-300 opacity-0 group-hover:opacity-100 transition shrink-0" />
-              </div>
-            )}
-            {versionCount > 0 && (
-              <span className="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 shrink-0">
-                v{versionCount}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Center: Segmented Engine Switcher (Image 3) */}
-        <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-zinc-950/90 border border-white/[0.08] shadow-inner shrink-0">
-          {[
-            { key: 'svg', label: 'SVG', Icon: SvgIcon },
-            { key: 'worlds', label: 'Worlds 3D', Icon: Box },
-            { key: 'pixel', label: 'Pixel', Icon: PixelIcon },
-          ].map(({ key, label, Icon }) => {
-            const active = format === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onSelectFormat(key as RenderFormat)}
-                aria-label={`Switch engine to ${label}`}
-                title={ENGINE_META[key as RenderFormat]?.blurb || label}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs transition cursor-pointer ${active
-                  ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/40 shadow-sm shadow-emerald-500/10 font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent font-medium'
-                  }`}
-              >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-emerald-400' : 'text-zinc-400'}`} />
-                <span className="hidden min-[480px]:inline">{label}</span>
-                {active && (
-                  <span className="absolute -bottom-1 inset-x-2 sm:inset-x-3 h-[2px] bg-emerald-400 rounded-full" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Center-Right: Size Switcher (Hero · Card) */}
-        <div className="hidden sm:inline-flex items-center gap-0.5 p-1 rounded-xl bg-zinc-950/90 border border-white/[0.08] shadow-inner shrink-0 text-xs">
-          {(['hero', 'card'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => handleSizeChange(s)}
-              title={`${s.toUpperCase()}: ${s === 'hero' ? 'Full-bleed hero banner with page chrome' : 'Compact card in a responsive cards section'}`}
-              className={`px-2.5 py-1 rounded-lg capitalize text-[11px] transition cursor-pointer ${
-                currentSize === s
-                  ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent font-medium'
-              }`}
-            >
-              {s === 'hero' ? 'Hero' : 'Card'}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={`Switch to ${colorMode === 'dark' ? 'light' : 'dark'} mode`}
-            aria-pressed={colorMode === 'light'}
-            title={`Switch to ${colorMode === 'dark' ? 'light' : 'dark'} mode`}
-            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-zinc-900/90 text-zinc-300 transition hover:bg-zinc-800 hover:text-white cursor-pointer"
-          >
-            {colorMode === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="AI provider & model settings"
-            className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] text-[10px] text-zinc-400 hover:text-zinc-200 font-mono transition cursor-pointer"
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${hasApiKey || providerLabel === 'Ollama' ? 'bg-emerald-400' : 'bg-amber-400'}`}
-            />
-            {providerLabel}
-          </button>
-          {canSelectModel && models.length > 0 ? (
-            <select
-              value={modelName}
-              onChange={(e) => onSelectModel?.(e.target.value)}
-              aria-label="Model used for edits in this chat"
-              title="Model used for edits in this chat"
-              className="hidden 2xl:block max-w-[150px] text-[10px] font-mono px-1.5 py-1 rounded-lg bg-white/[0.03] border border-white/[0.08] text-zinc-300 outline-none cursor-pointer"
-            >
-              {!models.some((m) => m.name === modelName) && <option value={modelName}>{modelName}</option>}
-              {models.map((m) => (
-                <option key={m.name} value={m.name} className="bg-[#0c0e17]">
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="hidden lg:inline text-[10px] text-zinc-500 font-mono max-w-[150px] truncate">
-              {modelName}
-            </span>
-          )}
-          <div className="hidden md:flex items-center gap-1.5">
-            <ClipControl previewRef={previewRef} sceneName={sceneName} disabled={!html || untrusted} />
-            {/* The sheet belongs next to the clip: both capture the scene the user
-                is looking at, and this page is where they actually work on it. */}
-            <StoryboardControl
-              previewRef={previewRef}
-              sceneName={sceneName}
-              format={format}
-              disabled={!html || untrusted}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={openShare}
-            disabled={!code.trim()}
-            title={code.trim() ? 'Copy a link that opens this scene' : 'Nothing to share yet'}
-            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-zinc-200 bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.08] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Share</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDiffOpen(true)}
-            disabled={codeVersions.length < 2}
-            title={codeVersions.length >= 2 ? 'Compare scene versions' : 'Make another scene version to compare'}
-            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-zinc-300 hover:text-white bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.08] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <GitCompare className="w-3.5 h-3.5" />
-            <span>Compare</span>
-          </button>
-          <button
-            type="button"
-            onClick={onExportGlb}
+            className="project-name"
+            title={title}
+            aria-label="Rename project"
+            onClick={startRename}
             disabled={untrusted}
-            title={untrusted ? 'GLB export is unavailable for shared scenes — use HTML or PNG' : 'Download 3D Binary GLTF (.glb)'}
-            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 border border-indigo-400/20 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Box className="w-3.5 h-3.5 text-indigo-200" />
-            <span className="hidden sm:inline">GLB</span>
+            <span>{title}</span>
+            {!untrusted && <Pencil />}
           </button>
+        )}
+        <button aria-label="History" onClick={onToggleSidebar} className="history-button">
+          <History />
+          History
+        </button>
+        <button title="New project" aria-label="New project" onClick={onBackHome}>
+          <Plus />
+        </button>
+        <span className="separator optional" />
+        <button className="optional" title="Toggle theme" onClick={onToggleTheme}>
+          {colorMode === 'dark' ? <Sun /> : <Moon />}
+        </button>
+        <button title="Settings" onClick={onOpenSettings}>
+          <Settings2 />
+        </button>
+        <div ref={mobileMenuRef} className="export-wrap">
           <button
-            type="button"
-            onClick={onExportHtml}
-            title="Download standalone offline HTML"
-            className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-white bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-800 hover:to-teal-800 border border-emerald-400/20 transition cursor-pointer"
+            className="primary"
+            aria-label="Export"
+            disabled={!downloadReady}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">HTML</span>
+            <Download />
+            <span>Export</span>
+            <ChevronDown />
           </button>
-          <div className="relative 2xl:hidden" ref={mobileMenuRef}>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((open) => !open)}
-              aria-label="More project actions"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="project-mobile-actions"
-              title="More project actions"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-zinc-900/90 text-zinc-300 transition hover:bg-zinc-800"
-            >
-              <EllipsisVertical className="h-4 w-4" aria-hidden="true" />
-            </button>
-            {mobileMenuOpen && (
-              <div
-                id="project-mobile-actions"
-                className="absolute right-0 top-full z-50 mt-2 w-52 rounded-2xl border border-white/[0.1] bg-[#0c0e17] p-1.5 shadow-2xl"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    onToggleTheme();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06]"
-                >
-                  {colorMode === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-                  Switch to {colorMode === 'dark' ? 'light' : 'dark'} mode
+          {mobileMenuOpen && (
+            <div className="menu-pop">
+              {format === 'worlds' && !untrusted && (
+                <button className="project-glb" onClick={action(onExportGlb)}>
+                  <Box />
+                  3D model <small>GLB</small>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenSettings();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06]"
-                >
-                  <Settings2 className="h-4 w-4" aria-hidden="true" />
-                  AI settings
-                </button>
-                {onToggleSeedLock && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleSeedLock();
-                      setMobileMenuOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06]"
-                  >
-                    {seedLocked ? <LockOpen className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
-                    {seedLocked ? 'Unlock seed' : `Lock seed ${seed ?? '—'}`}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDiffOpen(true);
-                    setMobileMenuOpen(false);
-                  }}
-                  disabled={codeVersions.length < 2}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <GitCompare className="h-4 w-4" aria-hidden="true" />
-                  Compare versions
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportGlb();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06]"
-                >
-                  <Box className="h-4 w-4" aria-hidden="true" />
-                  Export GLB
-                </button>
-                {/* The capture chips live in the action row, which collapses below
-                    md. The menu keeps them reachable there. They open their own
-                    portal dialogs, so the menu deliberately stays open behind one. */}
-                <div className="md:hidden">
-                  <div className="my-1 h-px bg-white/[0.06]" aria-hidden="true" />
-                  <ClipControl previewRef={previewRef} sceneName={sceneName} disabled={!html || untrusted} variant="menu" />
-                  <StoryboardControl
-                    previewRef={previewRef}
-                    sceneName={sceneName}
-                    format={format}
-                    disabled={!html || untrusted}
-                    variant="menu"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportHtml();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Export HTML
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void openShare();
-                    setMobileMenuOpen(false);
-                  }}
-                  disabled={!code.trim()}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs text-zinc-300 transition hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Share2 className="h-4 w-4" aria-hidden="true" />
-                  Share scene
-                </button>
-              </div>
-            )}
-          </div>
+              )}
+              <button aria-label="HTML" onClick={action(onExportHtml)}>
+                <Code2 />
+                Interactive scene <small>HTML</small>
+              </button>
+              <button onClick={action(() => previewRef.current?.downloadPng())}>
+                <ImageIcon />
+                Current frame <small>PNG</small>
+              </button>
+              <ClipControl
+                previewRef={previewRef}
+                sceneName={sceneName}
+                disabled={untrusted}
+                variant="menu"
+              />
+              <StoryboardControl
+                previewRef={previewRef}
+                sceneName={sceneName}
+                format={format}
+                disabled={untrusted}
+                variant="menu"
+              />
+              <button onClick={action(openShare)}>
+                <Share2 />
+                Share link
+              </button>
+            </div>
+          )}
         </div>
       </div>
-
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-        {/* Conversation column — the primary interface of a project */}
-        <div className="w-full lg:w-[46%] lg:max-w-[680px] flex flex-col h-[52%] lg:h-full min-h-0 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#0a0c13]">
-          <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5">
-            {isEmpty ? (
-              <div className="max-w-md mx-auto pt-6 sm:pt-12">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 p-[1px] shadow-lg shadow-indigo-500/20 mb-4">
-                  <div className="w-full h-full rounded-[15px] bg-[#0a0c13] flex items-center justify-center">
-                    <Sparkles className="w-5 h-5 text-indigo-400" />
-                  </div>
-                </div>
-                <h1 className="text-xl font-bold text-white tracking-tight">Start a new project</h1>
-                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                  Describe the world you want. You can keep refining it in this conversation — every reply
-                  becomes a new version you can restore.
-                </p>
-
-                <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Model</p>
-                    <p className="text-[11px] text-zinc-300 truncate">{providerLabel} · {modelName}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`w-1.5 h-1.5 rounded-full ${hasApiKey || providerLabel === 'Ollama' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                    <span className="text-[10px] text-zinc-400">{hasApiKey || providerLabel === 'Ollama' ? 'Ready' : 'Key needed'}</span>
-                    <button type="button" onClick={onOpenSettings} className="px-2 py-1 rounded-lg text-[10px] text-zinc-300 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer">Settings</button>
-                  </div>
-                </div>
-
-                <div className="mt-5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Engine</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(Object.keys(ENGINE_META) as RenderFormat[]).map((key) => {
-                      const active = key === format;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => onSelectFormat(key)}
-                          className={`text-left px-3 py-2 rounded-xl border transition cursor-pointer ${active
-                            ? 'bg-indigo-500/10 border-indigo-500/40 text-white'
-                            : 'bg-white/[0.02] border-white/[0.08] text-zinc-300 hover:bg-white/[0.05]'
-                            }`}
-                        >
-                          <span className="block text-[11px] font-semibold">{ENGINE_META[key].label}</span>
-                          <span className="block text-[10px] text-zinc-500 mt-0.5">
-                            {ENGINE_META[key].blurb}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {presets.filter((p) => p.format === format).length > 0 && (
-                  <div className="mt-5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Start from a preset</p>
-                    <div className="space-y-1.5">
-                      {presets.filter((p) => p.format === format).slice(0, 3).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => onRemixPreset?.(p)}
-                          disabled={!onRemixPreset}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.08] text-left transition cursor-pointer disabled:opacity-50"
-                        >
-                          <span className="min-w-0">
-                            <span className="block text-[11px] font-semibold text-zinc-200">{p.title}</span>
-                            <span className="block text-[10px] text-zinc-500">{p.format.toUpperCase()} · {p.code.split('\n').length} lines</span>
-                          </span>
-                          <span className="text-[10px] font-semibold text-indigo-300 shrink-0">Remix</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">
-                    Try one
-                  </p>
-                  <div className="space-y-1.5">
-                    {STARTERS[format].map((s) => (
-                      <button
-                        key={s.title}
-                        type="button"
-                        onClick={() => submit(s.prompt)}
-                        disabled={isProcessing}
-                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.08] text-left transition cursor-pointer disabled:opacity-50"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-[11px] font-semibold text-zinc-200">{s.title}</span>
-                          <span className="block text-[10px] text-zinc-500 truncate">{s.prompt}</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {messages.map((msg) => (
-                  <MessageRow
-                    key={msg.id}
-                    msg={msg}
-                    onRestore={onRestoreVersion}
-                    onViewCode={() => setStage('code')}
-                  />
-                ))}
-                {isProcessing && <ThinkingRow />}
-              </div>
-            )}
+      <div className="project-body">
+        <div className="dialogue">
+          <div className="chat-tabs">
+            <button aria-pressed={!versions} onClick={() => setVersions(false)}>
+              <MessageSquare />
+              Chat
+            </button>
+            <button aria-pressed={versions} onClick={() => setVersions(true)}>
+              <Layers />
+              Versions <small>{codeVersions.length}</small>
+            </button>
           </div>
-
-          {/* Composer */}
-          <div className="px-3 sm:px-4 pt-3 pb-3 border-t border-white/[0.08] bg-[#0a0c13] shrink-0">
-            <div className="rounded-2xl border border-white/[0.1] bg-[#0c0e17] focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/20 transition p-2">
+          {versions ? (
+            <div className="message-feed">
+              {codeVersions.length > 1 && (
+                <button className="compare" onClick={() => setDiffOpen(true)}>
+                  <GitCompare />
+                  Compare versions
+                </button>
+              )}
+              {!codeVersions.length && <p>Your first version will appear here after generation.</p>}
+              {[...codeVersions].reverse().map((m, i) => (
+                <div key={m.id} className="revision" data-current={active === m}>
+                  <div>
+                    <b>Version {m.version || codeVersions.length - i}</b>
+                    <small>{m.format?.toUpperCase()}</small>
+                    {active === m && <strong>Current</strong>}
+                  </div>
+                  <p>{unwrapCorePrompt(promptFor(m) || m.summary || m.content)}</p>
+                  <div>
+                    <time>{new Date(m.timestamp).toLocaleString()}</time>
+                    <button disabled={isProcessing || active === m} onClick={() => restore(m)}>
+                      <RotateCcw />
+                      Restore
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="message-feed" ref={scrollRef}>
+              {!messages.length && (
+                <div className="intro">
+                  <Box />
+                  <b>What would you like to build?</b>
+                  <p>Describe the subject, its surroundings and how it moves.</p>
+                </div>
+              )}
+              {messages.map((m) =>
+                m.role === 'user' ? (
+                  <div className="user-request" key={m.id}>
+                    <p>{unwrapCorePrompt(m.content.replace(/^\/(?:worlds|svg|pixel)\s+/i, ''))}</p>
+                    {!/^(?:Switch to |Load preset:|\/(?!worlds|pixel|svg))/.test(m.content) && (
+                      <div>
+                        <button
+                          disabled={isProcessing}
+                          title="Copy prompt to composer"
+                          onClick={() => {
+                            setDraft(unwrapCorePrompt(m.content.replace(/^\/(?:worlds|svg|pixel)\s+/i, '')));
+                            textareaRef.current?.focus();
+                          }}
+                        >
+                          <Pencil />
+                          Edit
+                        </button>
+                        <button disabled={isProcessing} onClick={() => regenerate(m.content)}>
+                          <RefreshCw />
+                          Regenerate
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="assistant-reply" key={m.id}>
+                    <div>
+                      <Sparkles />
+                      <b>Any3D</b>
+                      <time>
+                        {new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </time>
+                    </div>
+                    <p>{m.content}</p>
+                    {m.codeSnapshot && (
+                      <div className="checkpoint">
+                        <button
+                          disabled={isProcessing}
+                          onClick={() => {
+                            restore(m);
+                            setVersions(true);
+                          }}
+                        >
+                          <Box />
+                          Version {m.version || codeVersions.indexOf(m) + 1}
+                          {active === m && <Check />}
+                        </button>
+                        <button
+                          title="View code"
+                          onClick={() => {
+                            restore(m);
+                            setStage('code');
+                          }}
+                          disabled={isProcessing}
+                        >
+                          <Code2 />
+                        </button>
+                        {active !== m && (
+                          <button disabled={isProcessing} onClick={() => restore(m)}>
+                            <RotateCcw />
+                            Restore
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+              {isProcessing && (
+                <div className="processing" role="status">
+                  <Loader2 className="animate-spin" />
+                  Building your scene…
+                </div>
+              )}
+            </div>
+          )}
+          <form
+            className="chat-compose"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!draft.trim() || isProcessing || isEnhancing) return;
+              setVersions(false);
+              setStage('preview');
+              void submit(fresh ? '/' + format + ' ' + draft : draft);
+              setFresh(false);
+            }}
+          >
+            <div className="write-box">
               <textarea
+                aria-label="Scene prompt"
+                rows={2}
+                placeholder={!code || fresh ? 'Describe a new scene…' : 'Describe a change or a new scene…'}
                 ref={textareaRef}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                aria-label={isEmpty ? 'Describe the 3D scene you want to create' : 'Describe a change to the current scene'}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    submit();
+                    e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                rows={1}
-                placeholder={
-                  isEmpty
-                    ? 'Describe the scene you want to build…'
-                    : 'Describe a change, or ask for something new…'
-                }
-                className="w-full bg-transparent text-xs text-zinc-100 placeholder-zinc-500 resize-none outline-none px-1.5 py-1.5 leading-relaxed max-h-[168px]"
               />
-              <div className="flex items-center justify-between gap-2 px-1 pt-1">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={handleEnhanceDraft}
-                    disabled={!draft.trim() || isEnhancing}
-                    title="Expand this prompt with architectural detail"
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-medium text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/25 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    {isEnhancing ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Wand2 className="w-3 h-3" />
-                    )}
-                    <span className="hidden sm:inline">Enhance</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraft(drawSurprise().prompt)}
-                    disabled={isProcessing}
-                    title="Draw a curated place × activity × light × palette combination"
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-medium text-amber-200/90 bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span className="hidden sm:inline">Surprise</span>
-                  </button>
-                  {codeVersions.length >= 2 && (
-                    <button
-                      type="button"
-                      onClick={() => onRestoreVersion(codeVersions[codeVersions.length - 2])}
-                      disabled={isProcessing}
-                      title="Undo the last edit — restores the previous scene version"
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-medium text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/25 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span className="hidden sm:inline">Undo</span>
-                    </button>
-                  )}
-                  <PaletteFromPhoto
-                    provider={provider}
-                    geminiModel={geminiModel}
-                    ollamaModel={ollamaModel}
-                    ollamaModels={models}
-                    ollamaHost={ollamaHost}
-                    apiKey={apiKey}
-                    hasApiKey={hasApiKey}
-                    onOpenSettings={onOpenSettings}
-                    onApply={(desc) =>
-                      setDraft((prev) => (prev.trim() ? `${prev.trim()}\n\n${desc}` : desc))
-                    }
-                    onApplyLook={changeLook}
-                    disabled={isProcessing}
-                  />
-                  {onToggleSeedLock && (
-                    <button
-                      type="button"
-                      onClick={onToggleSeedLock}
-                      title={
-                        seedLocked
-                          ? `Seed ${seed} locked — the same model and prompt should reproduce this composition`
-                          : 'Lock the seed to make this composition repeatable'
-                      }
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[10px] font-mono border transition cursor-pointer max-[480px]:hidden ${seedLocked
-                        ? 'text-emerald-200 bg-emerald-500/15 border-emerald-500/30'
-                        : 'text-zinc-400 bg-white/[0.03] border-white/[0.08] hover:text-zinc-200'
-                        }`}
-                    >
-                      {seedLocked ? <Lock className="w-3 h-3" /> : <LockOpen className="w-3 h-3" />}
-                      <span>{seed ?? '—'}</span>
-                    </button>
-                  )}
-                  <span className="hidden sm:inline text-[10px] text-zinc-600 font-mono truncate">
-                    /svg · /worlds · /pixel
-                  </span>
-                </div>
+              <div>
                 <button
+                  title="Enhance prompt"
                   type="button"
-                  onClick={() => submit()}
-                  disabled={!draft.trim() || isProcessing}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                  disabled={!draft.trim() || isEnhancing}
+                  onClick={handleEnhanceDraft}
                 >
-                  {isProcessing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  <span className="hidden sm:inline">Send</span>
-                </button>
-              </div>
-            </div>
-            <p className="text-[10px] text-zinc-600 mt-1.5 px-1">
-              Enter to send · Shift+Enter for a new line
-            </p>
-          </div>
-        </div>
-
-        {/* Scene column */}
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#090b11]">
-          <div className="min-h-11 h-auto px-3 py-2 border-b border-white/[0.08] bg-[#0c0e17] flex flex-col items-stretch gap-2 shrink-0 lg:h-11 lg:px-4 lg:py-0 lg:flex-row lg:items-center lg:justify-between lg:gap-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <Layers className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-              <span className="text-xs font-semibold text-zinc-200 truncate">
-                {sceneName || 'Live scene'}
-              </span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/[0.05] text-zinc-500 border border-white/[0.08] uppercase">
-                {format}
-              </span>
-            </div>
-            <div className="flex w-full items-center gap-1 flex-wrap justify-between lg:w-auto lg:gap-2 lg:justify-end">
-              <span
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono border ${validationOk
-                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-                  : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
-                  }`}
-              >
-                {validationOk ? (
-                  <ShieldCheck className="w-3 h-3" />
-                ) : (
-                  <AlertTriangle className="w-3 h-3" />
-                )}
-                {validationOk ? 'Valid' : 'Issues'}
-              </span>
-              <div className="flex items-center p-0.5 rounded-lg bg-zinc-950/80 border border-white/[0.08] text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setStage('preview')}
-                  className={`flex min-h-11 items-center gap-1 px-2 py-0.5 rounded-md font-semibold transition cursor-pointer lg:min-h-8 ${stage === 'preview' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                >
-                  <Eye className="w-3 h-3" />
-                  <span>Preview</span>
+                  {isEnhancing ? <Loader2 className="animate-spin" /> : <Wand2 />}
                 </button>
                 <button
+                  title="Surprise me"
                   type="button"
-                  onClick={() => setStage('code')}
-                  className={`flex min-h-11 items-center gap-1 px-2 py-0.5 rounded-md font-semibold transition cursor-pointer lg:min-h-8 ${stage === 'code' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
+                  onClick={() => {
+                    setFresh(true);
+                    setDraft(drawSurprise().prompt);
+                  }}
                 >
-                  <Code2 className="w-3 h-3" />
-                  <span>Code</span>
+                  <Dice5 />
                 </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-hidden">
-            {stage === 'code' ? (
-              code ? (
-                <CodeEditor
-                  code={code}
-                  setCode={setCode}
-                  format={format}
-                  onReset={onResetCode}
-                  linesCount={code.split('\n').length}
+                <PaletteFromPhoto
+                  provider={provider}
+                  geminiModel={geminiModel}
+                  ollamaModel={ollamaModel}
+                  ollamaModels={models}
+                  ollamaHost={ollamaHost}
+                  apiKey={apiKey}
+                  hasApiKey={hasApiKey}
+                  onOpenSettings={onOpenSettings}
+                  onApply={(desc) => setDraft((prev) => [prev, desc].filter(Boolean).join('\n'))}
+                  onApplyLook={changeLook}
+                  disabled={isProcessing}
                 />
+                <button
+                  type="submit"
+                  aria-label="Send"
+                  className="primary"
+                  disabled={!draft.trim() || isProcessing || isEnhancing}
+                >
+                  <ArrowUp />
+                </button>
+              </div>
+            </div>
+            <div className="compose-info">
+              <Cpu />
+              {canSelectModel && models.length ? (
+                <select
+                  aria-label="Generation model"
+                  value={modelName}
+                  onChange={(e) => onSelectModel(e.target.value)}
+                >
+                  {models.map((m) => (
+                    <option key={m.name}>{m.name}</option>
+                  ))}
+                </select>
               ) : (
-                <div className="h-full flex items-center justify-center text-xs text-zinc-600">
-                  No code yet — send a prompt to generate the scene.
-                </div>
-              )
-            ) : (html || isProcessing) ? (
+                <button type="button" onClick={onOpenSettings}>
+                  {modelName || providerLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                title={'Lock seed ' + seed}
+                aria-pressed={seedLocked}
+                onClick={onToggleSeedLock}
+              >
+                {seedLocked ? <Lock /> : <LockOpen />}
+              </button>
+              {!!code && (
+                <button
+                  type="button"
+                  title="Always generate a new scene from the next prompt"
+                  aria-pressed={fresh}
+                  onClick={() => setFresh(!fresh)}
+                >
+                  {fresh ? <Check /> : <Plus />}New scene
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+        <div
+          className={'artboard' + (expanded ? ' expanded' : '')}
+          data-space={code.includes('spaceView: true')}
+          data-model={code.includes('modelView: true')}
+        >
+          {stage === 'preview' && !busy && !validationOk && /name:\s*["']model-/.test(code) && (
+            <div className="scene-warning" role="alert">
+              <AlertTriangle />
+              This version failed a scene check. Use Regenerate below the original prompt to try again.
+            </div>
+          )}
+          <div className="canvas-nav">
+            <div className="tool-strip">
+              <button
+                aria-label="Preview"
+                aria-pressed={stage === 'preview'}
+                onClick={() => setStage('preview')}
+              >
+                <Eye />
+                <span>Preview</span>
+              </button>
+              <button
+                aria-label="Code"
+                aria-pressed={stage === 'code'}
+                disabled={!code}
+                onClick={() => setStage('code')}
+              >
+                <Code2 />
+                <span>Code</span>
+              </button>
+            </div>
+            <div className="tool-strip engines">
+              {(['worlds', 'svg', 'pixel'] as const).map((f, i) => (
+                <button
+                  key={f}
+                  disabled={isProcessing}
+                  aria-label={'Switch engine to ' + ['Worlds 3D', 'SVG', 'Pixel'][i]}
+                  aria-pressed={format === f}
+                  onClick={() => onSelectFormat(f)}
+                >
+                  {['3D', 'SVG', 'Pixel'][i]}
+                </button>
+              ))}
+            </div>
+            <div className="tool-strip">
+              <button
+                title={expanded ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? <Minimize2 /> : <Maximize2 />}
+              </button>
+            </div>
+          </div>
+          <div className="live-frame" style={{ visibility: stage === 'preview' ? 'visible' : 'hidden' }}>
+            {html && code ? (
               <SandboxPreview
+                workbench
                 ref={previewRef}
                 html={html}
                 untrusted={untrusted}
                 format={format}
-                sceneName={sceneName || 'scene'}
+                sceneName={sceneName}
                 isLoading={isBundling}
-                isGenerating={isProcessing}
-                generatingPrompt={
-                  [...messages].reverse().find((m) => m.role === 'user')?.content || ''
-                }
                 onRefresh={onRefreshPreview}
                 theme={theme}
-                onThemeChange={setTheme}
                 accent={accent}
-                onAccentChange={setAccent}
                 finish={finish}
-                onFinishChange={setFinish}
                 look={look}
-                onLookChange={changeLook}
+                onView={(pick, spin) => {
+                  setView(pick);
+                  setSpinning(spin);
+                }}
                 camera={camera}
                 onCameraChange={onCameraChange}
                 size={currentSize}
-                onSizeChange={handleSizeChange}
                 code={code}
-                onExportHtml={onExportHtml}
               />
             ) : (
-              <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-8">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center">
-                  <Box className="w-5 h-5 text-zinc-600" />
-                </div>
-                <p className="text-xs text-zinc-500 max-w-[240px] leading-relaxed">
-                  Your scene will appear here as soon as the first generation finishes.
-                </p>
+              <div className="empty-frame">
+                {busy ? (
+                  <>
+                    <Loader2 className="animate-spin" />
+                    Building your scene…
+                  </>
+                ) : (
+                  <>
+                    <Box />
+                    {code
+                      ? 'The preview could not load.'
+                      : messages.length
+                        ? 'No preview yet. Edit the prompt or regenerate.'
+                        : 'Your scene will appear here'}
+                    {code && (
+                      <button onClick={onRefreshPreview}>
+                        <RefreshCw />
+                        Retry preview
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
+          {stage === 'code' ? (
+            <div className="project-code">
+              <CodeEditor
+                code={code}
+                setCode={setCode}
+                format={format}
+                onReset={onResetCode}
+                linesCount={code.split('\n').length}
+              />
+            </div>
+          ) : (
+            !!html &&
+            !!code && (
+              <div className="canvas-bottom" ref={toolsRef}>
+                <div className="tool-strip">
+                  <button
+                    title={paused ? 'Play' : 'Pause'}
+                    onClick={() => {
+                      send({ still: !paused, paused: !paused });
+                      setPaused(!paused);
+                    }}
+                  >
+                    {paused ? <Play /> : <Pause />}
+                  </button>
+                  {format === 'worlds' && (
+                    <>
+                      <span className="separator" />
+                      <button title="Zoom out" onClick={() => send({ zoom: 1.18 })}>
+                        <Minus />
+                      </button>
+                      <button title="Zoom in" onClick={() => send({ zoom: 0.85 })}>
+                        <Plus />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    title="Camera angles"
+                    aria-label="Camera angles"
+                    aria-expanded={cameraOpen}
+                    aria-pressed={cameraOpen}
+                    onClick={() => {
+                      setControls(false);
+                      setCameraOpen(!cameraOpen);
+                    }}
+                  >
+                    <Orbit />
+                    <span>Camera</span>
+                  </button>
+                  <button
+                    title={spinning ? 'Stop rotation' : 'Auto rotate'}
+                    aria-label="Auto rotate"
+                    aria-pressed={spinning}
+                    onClick={toggleSpin}
+                  >
+                    <Rotate3D />
+                  </button>
+                  <button title="Reset camera" onClick={() => setCamera({ reset: true })}>
+                    <Scan />
+                  </button>
+                  <span className="separator" />
+                  <button
+                    title="Scene settings"
+                    aria-pressed={controls}
+                    onClick={() => {
+                      setCameraOpen(false);
+                      setControls(!controls);
+                    }}
+                  >
+                    <SlidersHorizontal />
+                    <span>Scene</span>
+                  </button>
+                </div>
+                {cameraOpen && (
+                  <div
+                    className="menu-pop scene-options camera-options"
+                    role="group"
+                    aria-label="Camera angles"
+                  >
+                    <div className="camera-head">
+                      <strong>Camera angles</strong>
+                      <button title="Close camera angles" onClick={() => setCameraOpen(false)}>
+                        <X />
+                      </button>
+                    </div>
+                    <div className="angle-grid">
+                      {(Object.keys(CAMERA_PRESETS) as CameraPreset[]).map((key) => (
+                        <button
+                          key={key}
+                          aria-pressed={cameraLabel(camera ?? null) === key}
+                          onClick={() => setCamera(CAMERA_PRESETS[key])}
+                        >
+                          {
+                            {
+                              iso: 'Default',
+                              front: 'Front',
+                              side: 'Right',
+                              top: 'Top',
+                              back: 'Back',
+                              left: 'Left',
+                            }[key]
+                          }
+                        </button>
+                      ))}
+                    </div>
+                    {(['az', 'el'] as const).map((axis) => (
+                      <label key={axis}>
+                        {axis === 'az' ? 'Orbit' : 'Tilt'}
+                        <input
+                          type="range"
+                          aria-label={axis === 'az' ? 'Orbit' : 'Tilt'}
+                          min={axis === 'az' ? 0 : format === 'pixel' ? 5 : -80}
+                          max={axis === 'az' ? 359 : 85}
+                          value={view[axis]}
+                          onChange={(e) => setCamera({ ...view, [axis]: Number(e.target.value) })}
+                        />
+                        <output>{view[axis]}°</output>
+                      </label>
+                    ))}
+                    <button className="spin-toggle" aria-pressed={spinning} onClick={toggleSpin}>
+                      <Rotate3D />
+                      {spinning ? 'Stop rotation' : 'Rotate around vertical axis'}
+                    </button>
+                  </div>
+                )}
+                {controls && (
+                  <div className="menu-pop scene-options">
+                    {format === 'worlds' && (
+                      <>
+                        <label>
+                          Finish
+                          <select value={finish} onChange={(e) => setFinish(e.target.value as WorldFinish)}>
+                            {['miniature', 'blueprint', 'halftone', 'pixel'].map((c) => (
+                              <option key={c}>{c}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Playback
+                          <select
+                            value={speed}
+                            onChange={(e) => {
+                              setSpeed(+e.target.value);
+                              send({ speed: +e.target.value });
+                            }}
+                          >
+                            {[0.75, 1, 1.5].map((c) => (
+                              <option key={c} value={c}>
+                                {c}×
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
+                    {format === 'svg' && (
+                      <>
+                        <label>
+                          Theme
+                          <select value={theme} onChange={(e) => setTheme(e.target.value as SVGTheme)}>
+                            {['toy', 'soft', 'mono', 'line', 'night', 'print'].map((c) => (
+                              <option key={c}>{c}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Accent
+                          <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    <label>
+                      Presentation
+                      <select
+                        value={currentSize}
+                        onChange={(e) => handleSizeChange(e.target.value as WebPresentationSize)}
+                      >
+                        <option value="card">Card</option>
+                        <option value="hero">Hero</option>
+                      </select>
+                    </label>
+                    <LookScrubber look={look} onChange={changeLook} />
+                    <button onClick={onRefreshPreview}>
+                      <RefreshCw />
+                      Reload preview
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          )}
         </div>
       </div>
-
       {shareOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
@@ -1163,144 +1179,6 @@ export const ProjectPage: React.FC<ProjectPageProps> = ({
         currentCode={code}
         onApply={setCode}
       />
-    </div>
-  );
-};
-
-const MessageRow: React.FC<{
-  msg: ChatMessage;
-  onRestore: (msg: ChatMessage) => void;
-  onViewCode: () => void;
-}> = ({ msg, onRestore, onViewCode }) => {
-  const isUser = msg.role === 'user';
-  const lineCount = msg.codeSnapshot ? msg.codeSnapshot.split('\n').length : 0;
-
-  if (isUser) {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600/90 text-white px-3.5 py-2 shadow-sm shadow-indigo-900/30">
-          <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">{msg.content}</p>
-          {msg.command && (
-            <span className="inline-block mt-1 text-[9px] font-mono text-indigo-200/80">{msg.command}</span>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex gap-2.5">
-      <div className="w-7 h-7 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0 mt-0.5">
-        <Bot className="w-3.5 h-3.5 text-indigo-400" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="rounded-2xl rounded-tl-md bg-white/[0.03] border border-white/[0.07] px-3.5 py-2.5">
-          <p className="text-xs leading-relaxed text-zinc-200 whitespace-pre-wrap break-words">
-            {msg.content}
-          </p>
-
-          {msg.codeSnapshot && (
-            <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/25">
-                v{msg.version ?? '—'}
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/[0.05] text-zinc-400 border border-white/[0.08]">
-                {lineCount} lines
-              </span>
-              <button
-                type="button"
-                onClick={onViewCode}
-                className="text-[9px] font-medium px-1.5 py-0.5 rounded-full text-zinc-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer"
-              >
-                View code
-              </button>
-              <button
-                type="button"
-                onClick={() => onRestore(msg)}
-                className="flex items-center gap-1 text-[9px] font-medium px-1.5 py-0.5 rounded-full text-zinc-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition cursor-pointer"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-                Restore
-              </button>
-            </div>
-          )}
-
-          {msg.visualReferences && msg.visualReferences.length > 0 && (
-            <div className="mt-3 pt-2.5 border-t border-white/[0.06]">
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold text-zinc-400 mb-2">
-                <Search className="w-3 h-3 text-indigo-400" />
-                <span>Reference Photos Studied ({msg.visualReferences.length})</span>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
-                {msg.visualReferences.map((ref, idx) => (
-                  <a
-                    key={ref.id || idx}
-                    href={ref.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={ref.title}
-                    className="relative shrink-0 w-20 h-14 rounded-lg overflow-hidden border border-white/10 group hover:border-indigo-400 transition"
-                  >
-                    <img
-                      src={ref.thumbnail}
-                      alt={ref.title}
-                      className="w-full h-full object-cover group-hover:scale-110 transition duration-200"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-1">
-                      <span className="text-[8px] text-zinc-200 truncate leading-tight">
-                        {ref.title}
-                      </span>
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const ThinkingRow: React.FC = () => {
-  const [seconds, setSeconds] = React.useState(0);
-
-  React.useEffect(() => {
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  let stepLabel = 'Searching web for visual reference photos of prompt…';
-  const progressPercent = Math.min(95, 12 + seconds * 4);
-  if (seconds > 18) {
-    stepLabel = 'Validating structural constraints & bundling scene…';
-  } else if (seconds > 10) {
-    stepLabel = 'Replicating multi-part 3D geometry & tactile props in canvas…';
-  } else if (seconds > 4) {
-    stepLabel = 'Studying real-world photos & decomposing architectural parts…';
-  }
-
-  return (
-    <div className="flex gap-2.5">
-      <div className="w-7 h-7 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0 mt-0.5">
-        <Bot className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
-      </div>
-      <div className="min-w-0 flex-1 max-w-[85%] rounded-2xl rounded-tl-md bg-white/[0.03] border border-white/[0.08] p-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
-            <span className="text-xs font-medium text-zinc-200 truncate">{stepLabel}</span>
-          </div>
-          <span className="text-[10px] font-mono text-zinc-500 shrink-0">{seconds}s</span>
-        </div>
-        {/* Animated Progress Shimmer Bar */}
-        <div className="w-full h-1 bg-white/[0.06] rounded-full overflow-hidden mt-2">
-          <div
-            className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 rounded-full transition-all duration-700 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </div>
     </div>
   );
 };
