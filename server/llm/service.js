@@ -2,7 +2,7 @@ import { actorPlan, actorScene } from '../engine/actors.js';
 import { splitComposition, placeObjects } from '../engine/composition.js';
 import { racketScene } from '../engine/rally.js';
 import { motionPlan } from '../engine/motion.js';
-import { checkParts } from '../engine/grounding.js';
+import { partIssues } from '../engine/grounding.js';
 import { localParts, movingModel } from '../engine/parts.js';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { assemblyPrompt, geometryPrompt, geometrySchema } from './geometry.js';
@@ -192,6 +192,29 @@ async function callGeminiWithFallback({ apiKey, model, system, prompt, seed = nu
   throw lastErr || new Error('All Gemini model candidates failed.');
 }
 
+// Parse one model reply into parts plus the findings that still need fixing.
+// A non-repairable finding (an action that needs animation) is thrown at once.
+function readAttempt(replyText, text) {
+  let parts;
+  try {
+    parts = parseParts(replyText);
+  } catch (error) {
+    return {
+      parts: null,
+      issues: [
+        {
+          message: error.message,
+          fix: 'Reply with valid JSON only: a "parts" list of 6 to 10 objects using the required fields.',
+        },
+      ],
+    };
+  }
+  const issues = partIssues(parts, text);
+  const blocker = issues.find((issue) => issue.repairable === false);
+  if (blocker) throw Error(blocker.message);
+  return { parts, issues };
+}
+
 export async function generateScene({
   provider = 'ollama',
   apiKey = '',
@@ -335,14 +358,37 @@ export async function generateScene({
         .map((r) => '\nReference: ' + String(r.title || '').slice(0, 140))
         .join(''),
   };
+  const ask = (promptText) =>
+    provider === 'gemini'
+      ? callGeminiWithFallback({ ...request, prompt: promptText, apiKey })
+      : callOllamaWithFallback({ ...request, prompt: promptText, host: ollamaHost });
   try {
-    const reply =
-      provider === 'gemini'
-        ? await callGeminiWithFallback({ ...request, apiKey })
-        : await callOllamaWithFallback({ ...request, host: ollamaHost });
-    const parts = parseParts(reply.text);
-    checkParts(parts, text);
-    return result(compileParts(parts, text, format, size), reply.usedModel);
+    let reply = await ask(request.prompt);
+    let attempt = readAttempt(reply.text, text);
+    if (attempt.issues.length) {
+      // One repair turn: hand the model its rejected reply and the concrete fixes.
+      const repair =
+        request.prompt +
+        '\n\nYour previous reply was rejected. ' +
+        attempt.issues.map((issue) => issue.message + ' ' + (issue.fix || '')).join(' ') +
+        '\nRewrite the whole model correctly. Previous reply: ' +
+        reply.text.slice(0, 900);
+      try {
+        const fixedReply = await ask(repair);
+        const fixed = readAttempt(fixedReply.text, text);
+        if (fixed.parts && fixed.issues.length < attempt.issues.length) {
+          reply = fixedReply;
+          attempt = fixed;
+        }
+      } catch (error) {
+        if (/needs an animated scene/.test(error.message)) throw error;
+        // The repair turn itself failed; the first attempt still stands.
+      }
+    }
+    if (!attempt.parts) throw Error(attempt.issues[0]?.message || 'No usable geometry.');
+    // Still incomplete after the repair turn: report it rather than ship weak geometry.
+    if (attempt.issues.length) throw Error(attempt.issues[0].message);
+    return result(compileParts(attempt.parts, text, format, size), reply.usedModel);
   } catch (error) {
     const reason =
       provider === 'gemini'

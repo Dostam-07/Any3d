@@ -28,7 +28,17 @@ const features = [
   [/\b(tree|palm)\b/, /trunk|bark/, /branch|leav|leaf|crown|canopy|frond/],
   [/\b(boat|ship|yacht)\b/, /hull|deck|bow/, /mast|sail|cabin|motor|bridge/],
 ];
-export function checkParts(parts, text) {
+// Turn a label pattern like /nozzle|engine|thruster/ into words a prompt can name.
+const examples = (pattern) =>
+  pattern.source
+    .replace(/\\b/g, '')
+    .split('|')
+    .join(', ');
+
+// Every finding carries a fix the model can act on in a repair turn.
+// repairable:false means the request itself cannot be answered with static parts.
+export function partIssues(parts, text) {
+  const issues = [];
   const names = parts.map(([n]) => n.toLowerCase());
   const distinctive = new Set(
     names
@@ -41,17 +51,36 @@ export function checkParts(parts, text) {
           ),
       ),
   );
-  if (distinctive.size < 3) throw Error('Too few identifying parts.');
+  if (distinctive.size < 3)
+    issues.push({
+      message: 'Too few identifying parts.',
+      fix: 'Name each part after what it is (wheel, roof, handle, wing), never box1 or part2.',
+    });
   for (const [subject, ...tests] of features) {
-    if (subject.test(text.toLowerCase()) && tests.some((pattern) => !names.some((n) => pattern.test(n))))
-      throw Error('Missing identifying parts for ' + text.toLowerCase().match(subject)[0] + '.');
+    if (!subject.test(text.toLowerCase())) continue;
+    const missing = tests.filter((pattern) => !names.some((n) => pattern.test(n)));
+    if (missing.length)
+      issues.push({
+        message: 'Missing identifying parts for ' + text.toLowerCase().match(subject)[0] + '.',
+        fix: 'Include parts named for: ' + missing.map(examples).join('; ') + '.',
+      });
   }
   if (
     /\b(playing|dancing|working|fighting|swimming|walking|running|riding|singing|cooking|chasing|throwing|kicking)\b/i.test(
       text,
     )
   )
-    throw Error('This action needs an animated scene.');
+    issues.push({ message: 'This action needs an animated scene.', repairable: false });
   const centers = new Set(parts.map((p) => p.slice(3, 6).join(',')));
-  if (centers.size < 3) throw Error('Overlapping parts.');
+  if (centers.size < 3)
+    issues.push({
+      message: 'Overlapping parts.',
+      fix: 'Place the parts apart from each other so at least three sit at different centers.',
+    });
+  return issues;
+}
+
+export function checkParts(parts, text) {
+  const [issue] = partIssues(parts, text);
+  if (issue) throw Error(issue.message);
 }

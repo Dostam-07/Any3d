@@ -166,6 +166,30 @@ try {
     'sphere sphere black 1 1 1 top base',
   );
   await assert.rejects(generateScene({ prompt: custom, model: 'test-model', seed: 31 }), /identifying parts/);
+  // A weak reply gets one repair turn that names the missing parts.
+  const repairParts = [
+    'barrel cylinder gold 4 10 4 center root',
+    'mount cylinder black 2 4 2 bottom barrel',
+    'eyepiece cylinder ivory 1 3 1 top barrel',
+  ];
+  const prompts = [];
+  globalThis.fetch = async (url, opts) => {
+    if (url.endsWith('/api/tags')) return Response.json({ models: [{ name: 'test-model' }] });
+    prompts.push(JSON.parse(opts.body).messages[1].content);
+    const weak = [
+      'base cylinder red 5 2 5 center root',
+      'block box blue 1 2 1 sides base',
+      'sphere sphere black 1 1 1 top base',
+    ];
+    return Response.json({
+      message: { content: JSON.stringify({ parts: prompts.length === 1 ? weak : repairParts }) },
+    });
+  };
+  const repaired = await generateScene({ prompt: custom, model: 'test-model' });
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /rejected/i);
+  assert.match(prompts[1], /optic|lens|eyepiece|mirror/i);
+  assert.ok(inspect(repaired.code).some(([name]) => name === 'eyepiece'));
   console.log('Generation, part placement, editing, provider and offline bundle checks passed.');
 } finally {
   globalThis.fetch = originalFetch;
