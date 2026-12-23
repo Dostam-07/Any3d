@@ -6,3 +6,4 @@ dist/
 
 # Local verification artifacts (screenshots, GIF frames, reports)
 browser-results/
+.freepi/
